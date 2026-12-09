@@ -9,7 +9,7 @@
 -- windows then open in it, and focus/move keys stay inside it.
 --
 -- With cfg.frames on, the frame of every visible column with more than one
--- window is written to cfg.frame_file (per monitor, in monitor coordinates)
+-- window (or that is locked) is written to cfg.frame_file (per monitor, in monitor coordinates)
 -- for the hypr-column-frames overlay to draw, and those columns' windows are
 -- inset by cfg.frame_padding to make room for it.
 --
@@ -681,7 +681,7 @@ local function recalculate(ctx)
   for i, c in ipairs(list) do
     local col = cols[c.id]
     local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
-    if cfg.frames and #c.ts > 1 then
+    if cfg.frames and (#c.ts > 1 or c.id == locked[wk]) then
       local half = cfg.frame_padding / 2
       frames[#frames + 1] = {
         x = box.x + half, y = box.y + half, w = box.w - 2 * half, h = box.h - 2 * half,

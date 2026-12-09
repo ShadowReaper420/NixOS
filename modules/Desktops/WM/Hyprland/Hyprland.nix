@@ -430,23 +430,13 @@
           ];
 
           window_rule = [
-            # Column colours for lua/columns.lua. Its windows are tagged
-            # col_focus (focused column) and col_locked (locked column).
-            # Later rules win, so locked beats focused.
+            # Column colours for lua/columns.lua: windows in the focused column
+            # are tagged col_focus. The locked column is shown by the
+            # hypr-column-frames overlay instead of a border colour.
             {
               name = "column-focused";
               match = { tag = "col_focus"; focus = false; };
               border_color = gradient "base0D" "base0C" "ee";
-            }
-            {
-              name = "column-locked";
-              match = { tag = "col_locked"; focus = false; };
-              border_color = gradient "base08" "base09" "ee";
-            }
-            {
-              name = "column-locked-active";
-              match = { tag = "col_locked"; focus = true; };
-              border_color = gradient "base08" "base0E" "ff";
             }
             {
               name = "column-center-background";

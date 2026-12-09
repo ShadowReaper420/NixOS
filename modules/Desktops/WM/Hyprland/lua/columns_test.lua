@@ -376,6 +376,11 @@ check(count(txt) == 1, "only the column with two windows has a frame (" .. count
 check((txt or ""):match('"state":"normal"') ~= nil, "it isn't focused, so it's marked normal")
 check(placed["f1"].x >= 8 and placed["f1"].y >= 8, "windows in the framed column are inset by frame_padding")
 check(placed["f3"].y == 0 and math.abs(placed["f3"].h - 500) < 1, "the single-window column isn't padded")
+msg("lock")                                        -- lock f3's single-window column
+txt = read_frames()
+check(count(txt) == 2 and (txt or ""):match('"state":"locked"') ~= nil, "a locked single-window column gets a locked frame")
+msg("lock")
+check(count(read_frames()) == 1, "unlocking it removes that frame again")
 msg("focuscol l"); msg("lock")
 txt = read_frames()
 check((txt or ""):match('"state":"locked"') ~= nil, "locked column marked locked")
