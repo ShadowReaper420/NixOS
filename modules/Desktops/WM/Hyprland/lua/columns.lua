@@ -49,10 +49,10 @@ local cfg = {
 ---------------------------------------------------------------------------
 -- Inner layouts. Each one places the targets `ts` inside `box`.
 -- `focus` is the index (in ts) of the column's focused window, `col` is the
--- column's state table (for anything the layout wants to remember), and
+-- column's state table (for anything the layout wants to remember),
 -- `nominal` is the column's box at its configured width, before it is
--- stretched to fill spare room.
--- To add one: register_inner("name", function(ts, box, focus, col, nominal) ... end)
+-- stretched to fill spare room, and `keys` are the stable ids of `ts`.
+-- To add one: register_inner("name", function(ts, box, focus, col, nominal, keys) ... end)
 ---------------------------------------------------------------------------
 
 local INNER, INNER_ORDER = {}, {}
@@ -62,38 +62,128 @@ local function register_inner(name, fn)
   INNER[name] = fn
 end
 
--- Each window takes `dwindle_ratio` of the remaining box, splitting along the
--- longer side, like Hyprland's dwindle layout. Like dwindle:preserve_split,
--- each split's direction is decided once (from the column's configured width,
--- not its stretched width) and then kept, so opening or closing other columns
--- doesn't rearrange the windows inside this one.
-register_inner("dwindle", function(ts, box, _, col, nominal)
-  col.splits = col.splits or {}
-  local b = { x = box.x, y = box.y, w = box.w, h = box.h }
-  local nw, nh = nominal.w, nominal.h
-  local r = cfg.dwindle_ratio
-  for i, t in ipairs(ts) do
-    if i == #ts then
-      t:place(b)
-      return
-    end
-    local side = col.splits[i]
-    if side == nil then
-      side = nw >= nh
-      col.splits[i] = side
-    end
-    if side then
-      local w1 = b.w * r
-      t:place({ x = b.x, y = b.y, w = w1, h = b.h })
-      b = { x = b.x + w1, y = b.y, w = b.w - w1, h = b.h }
-      nw = nw * (1 - r)
-    else
-      local h1 = b.h * r
-      t:place({ x = b.x, y = b.y, w = b.w, h = h1 })
-      b = { x = b.x, y = b.y + h1, w = b.w, h = b.h - h1 }
-      nh = nh * (1 - r)
-    end
+-- Dwindle tree: a binary tree per column, like Hyprland's dwindle layout.
+-- A leaf is { leaf = key }; a split is { a, b, side, ratio } where side = true
+-- means a | b (side by side) and false means a over b.
+
+local function tree_leaves(n, out)
+  out = out or {}
+  if not n then return out end
+  if n.leaf then
+    out[#out + 1] = n.leaf
+  else
+    tree_leaves(n.a, out)
+    tree_leaves(n.b, out)
   end
+  return out
+end
+
+-- The leaf holding key, and its parent.
+local function tree_find(n, key, parent)
+  if not n then return nil end
+  if n.leaf then
+    if n.leaf == key then return n, parent end
+    return nil
+  end
+  local f, p = tree_find(n.a, key, n)
+  if f then return f, p end
+  return tree_find(n.b, key, n)
+end
+
+local function split_box(b, side, ratio)
+  if side then
+    local w1 = b.w * ratio
+    return { x = b.x, y = b.y, w = w1, h = b.h }, { x = b.x + w1, y = b.y, w = b.w - w1, h = b.h }
+  end
+  local h1 = b.h * ratio
+  return { x = b.x, y = b.y, w = b.w, h = h1 }, { x = b.x, y = b.y + h1, w = b.w, h = b.h - h1 }
+end
+
+local function tree_box(n, key, b)
+  if n.leaf then return (n.leaf == key) and b or nil end
+  local ba, bb = split_box(b, n.side, n.ratio)
+  return tree_box(n.a, key, ba) or tree_box(n.b, key, bb)
+end
+
+-- Insert key by splitting the leaf of `near` (the window that was focused when
+-- it opened), or the last leaf. The split goes along the longer side of that
+-- leaf's box at the column's configured width, and is then kept.
+local function tree_insert(st, key, near, nominal)
+  if not st.tree then
+    st.tree = { leaf = key }
+    return
+  end
+  local target = (near and tree_find(st.tree, near)) and near or nil
+  if not target then
+    local leaves = tree_leaves(st.tree)
+    target = leaves[#leaves]
+  end
+  local node = tree_find(st.tree, target)
+  local b = tree_box(st.tree, target, { x = 0, y = 0, w = nominal.w, h = nominal.h })
+  node.leaf = nil
+  node.a, node.b = { leaf = target }, { leaf = key }
+  node.side, node.ratio = b.w >= b.h, cfg.dwindle_ratio
+end
+
+-- Remove key; its sibling takes over the parent's space.
+local function tree_remove(st, key)
+  local node, parent = tree_find(st.tree, key)
+  if not node then return end
+  if not parent then
+    st.tree = nil
+    return
+  end
+  local sib = (parent.a == node) and parent.b or parent.a
+  for k in pairs(parent) do parent[k] = nil end
+  for k, v in pairs(sib) do parent[k] = v end
+end
+
+local function tree_swap(st, k1, k2)
+  local n1 = st.tree and tree_find(st.tree, k1)
+  local n2 = st.tree and tree_find(st.tree, k2)
+  if n1 and n2 then n1.leaf, n2.leaf = k2, k1 end
+end
+
+-- Bring the tree in `st` in line with `keys`: drop leaves that left, insert
+-- new keys next to the window recorded in st.hint[key].
+local function tree_sync(st, keys, nominal)
+  local present = {}
+  for _, k in ipairs(keys) do present[k] = true end
+  for _, k in ipairs(tree_leaves(st.tree)) do
+    if not present[k] then tree_remove(st, k) end
+  end
+  local have = {}
+  for _, k in ipairs(tree_leaves(st.tree)) do have[k] = true end
+  st.hint = st.hint or {}
+  for _, k in ipairs(keys) do
+    if not have[k] then
+      tree_insert(st, k, st.hint[k], nominal)
+      have[k] = true
+    end
+    st.hint[k] = nil
+  end
+end
+
+local function tree_place(n, b, by)
+  if n.leaf then
+    local t = by[n.leaf]
+    if t then t:place(b) end
+    return
+  end
+  local ba, bb = split_box(b, n.side, n.ratio)
+  tree_place(n.a, ba, by)
+  tree_place(n.b, bb, by)
+end
+
+-- Hyprland-style dwindle: a new window splits the window that was focused when
+-- it opened, along that window's longer side; closing a window gives its space
+-- back to its neighbour. Split directions are decided once, from the column's
+-- configured width (not its stretched width), like dwindle:preserve_split.
+register_inner("dwindle", function(ts, box, _, col, nominal, keys)
+  tree_sync(col, keys, nominal)
+  local by = {}
+  for i, k in ipairs(keys) do by[k] = ts[i] end
+  if col.tree then tree_place(col.tree, box, by) end
 end)
 
 ---------------------------------------------------------------------------
@@ -300,6 +390,8 @@ local function build(ctx)
     end
     local c = cols[cid]
     local key = f.ids[1] or ("anon" .. tostring(f.t.index))
+    c.hint = c.hint or {}
+    c.hint[key] = c.focus_win          -- dwindle splits the window focused before it
     -- insert after the column's focused window
     local at = c.focus_win and index_of(c.wins, c.focus_win)
     table.insert(c.wins, at and at + 1 or #c.wins + 1, key)
@@ -461,7 +553,7 @@ local function recalculate(ctx)
     local nominal = { w = col.width * a.w, h = a.h }
     local focus = index_of(c.keys, col.focus_win) or 1
     local fn = INNER[col.inner] or INNER[cfg.default_inner]
-    fn(c.ts, box, focus, col, nominal)
+    fn(c.ts, box, focus, col, nominal, c.keys)
   end
 
   schedule_tags(wk, cur.id)
@@ -530,7 +622,10 @@ local function layout_msg(ctx, msg)
     if is_locked or arg == "u" or arg == "d" then
       if not aid or win_col[aid] ~= cur.id then return true end
       local j = step_in_col(d)
-      if j then col.wins[pos_in], col.wins[j] = col.wins[j], col.wins[pos_in] end
+      if j then
+        tree_swap(col, col.wins[pos_in], col.wins[j])
+        col.wins[pos_in], col.wins[j] = col.wins[j], col.wins[pos_in]
+      end
       return true
     end
     -- unlocked: move the whole column
@@ -554,6 +649,8 @@ local function layout_msg(ctx, msg)
     end
     table.remove(col.wins, pos_in)
     table.insert(cols[target].wins, key)
+    cols[target].hint = cols[target].hint or {}
+    cols[target].hint[key] = cols[target].focus_win
     for _, id in ipairs(ids_of(hl.get_active_window())) do win_col[id] = target end
     touch(target, key)
     return true

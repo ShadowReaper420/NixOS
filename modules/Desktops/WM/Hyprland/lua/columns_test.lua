@@ -269,6 +269,22 @@ check(active == "q3" or active == "q4", "plain focus still stays inside the lock
 msg("lock")
 close("q4"); close("q3"); close("q2"); close("q1")
 
+print("dwindle tree: new windows split the focused window")
+open("t1"); msg("lock"); open("t2"); open("t3")   -- t1 | (t2 over t3)
+local function box(id) local p = placed[id]; return string.format("%d,%d,%d,%d", p.x, p.y, p.w, p.h) end
+local b2, b3 = box("t2"), box("t3")
+active = "t1"; fire("window.active", windows["t1"]); run_timers()
+open("t4")
+check(box("t2") == b2 and box("t3") == b3, "opening t4 with t1 focused leaves t2 and t3 where they were")
+check(placed["t4"].x == placed["t1"].x and placed["t4"].y > placed["t1"].y, "t4 opens next to t1, in t1's half")
+close("t4")
+check(box("t1") == "0,0,500,500" and box("t2") == b2, "closing t4 gives its space back to t1")
+active = "t2"; fire("window.active", windows["t2"]); run_timers()
+msg("move d")
+check(box("t3") == b2 and box("t2") == b3, "move d swaps t2 and t3 on screen")
+msg("lock")
+close("t3"); close("t2"); close("t1")
+
 local nfocus = 0
 for _, k in ipairs(log_dispatch) do if k == "focus" then nfocus = nfocus + 1 end end
 print(string.format("dispatches: %d total, %d focus", #log_dispatch, nfocus))
