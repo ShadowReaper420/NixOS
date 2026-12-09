@@ -227,6 +227,21 @@ for _, id in ipairs(order) do check(placed[id] and placed[id].w > 0, id .. " sti
 close("a"); close("b"); close("c")
 check(#order == 0, "all windows closed without errors")
 
+print("opening another column doesn't rearrange windows inside a column (starting alone)")
+open("p1"); msg("lock"); open("p2"); open("p3"); msg("lock")
+local function shape()
+  local a, b, c = placed["p1"], placed["p2"], placed["p3"]
+  return { b.x > a.x, c.x > a.x, math.abs(b.x - c.x) < 1, c.y > b.y }
+end
+local before_shape = shape()
+open("p4")
+local after_shape = shape()
+local same = true
+for i = 1, #before_shape do if before_shape[i] ~= after_shape[i] then same = false end end
+check(same, "p1 stays left with p2 above p3 after a new column opens")
+close("p4"); close("p3"); close("p2"); close("p1")
+
+
 local nfocus = 0
 for _, k in ipairs(log_dispatch) do if k == "focus" then nfocus = nfocus + 1 end end
 print(string.format("dispatches: %d total, %d focus", #log_dispatch, nfocus))
