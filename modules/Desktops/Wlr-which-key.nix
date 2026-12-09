@@ -46,7 +46,7 @@
       app = key: desc: cmd: { inherit key desc cmd; };
 
       appMenu = [
-        (app "f" "Floorp" "floorp")
+        (app "f" "Floorp" "flatpak run one.ablaze.floorp")
         (app "e" "Luciole" "luciole")
         (app "t" "Kitty" "kitty")
       ];

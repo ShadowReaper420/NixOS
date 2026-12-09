@@ -128,11 +128,11 @@
               "org.kde.dolphin.desktop"
               #"thunar.desktop"
             ];
-            "text/html" = "floorp.desktop";
-            "x-scheme-handler/http" = "floorp.desktop";
-            "x-scheme-handler/https" = "floorp.desktop";
-            "x-scheme-handler/about" = "floorp.desktop";
-            "x-scheme-handler/unknown" = "floorp.desktop";
+            "text/html" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/http" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/https" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/about" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/unknown" = "one.ablaze.floorp.desktop";
           };
 
         };
@@ -383,7 +383,7 @@
             (bind "SUPER + SHIFT + down"  ''hl.dsp.layout("move d")'')
 
             (bind "SUPER + T"          ''hl.dsp.exec_cmd("kitty")'')
-            (bind "SUPER + F"          ''hl.dsp.exec_cmd("floorp")'')
+            (bind "SUPER + F"          ''hl.dsp.exec_cmd("flatpak run one.ablaze.floorp")'')
             #(bind "SUPER + E"          ''hl.dsp.exec_cmd("dolphin")'')
             (bind "SUPER + A"          ''hl.dsp.exec_cmd("~/.config/rofi/launchers/type-6/launcher.sh")'')
             (bind "SUPER + E"           ''hl.dsp.exec_cmd("App_Menu")'')

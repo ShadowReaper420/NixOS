@@ -91,11 +91,11 @@
               "org.kde.dolphin.desktop"
               #"thunar.desktop"
             ];
-            "text/html" = "floorp.desktop";
-            "x-scheme-handler/http" = "floorp.desktop";
-            "x-scheme-handler/https" = "floorp.desktop";
-            "x-scheme-handler/about" = "floorp.desktop";
-            "x-scheme-handler/unknown" = "floorp.desktop";
+            "text/html" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/http" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/https" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/about" = "one.ablaze.floorp.desktop";
+            "x-scheme-handler/unknown" = "one.ablaze.floorp.desktop";
           };
 
         };
@@ -159,7 +159,7 @@
             #_________Aplication Keybinds_________#
             "Mod+T".action = spawn "kitty";
             "Mod+E".action = spawn "dolphin";
-            "Mod+F".action = spawn "floorp";
+            "Mod+F".action = spawn "flatpak" "run" "one.ablaze.floorp";
             "Mod+A".action = spawn "~/.config/rofi/launchers/type-6/launcher.sh";
             "Mod+P".action.screenshot = [];
             #___________Window Keybinds___________#
