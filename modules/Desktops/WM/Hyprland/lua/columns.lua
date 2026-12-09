@@ -115,8 +115,8 @@ end
 
 -- Insert key by splitting the leaf of `near` (the window that was focused when
 -- it opened), or the last leaf. The split goes along the longer side of that
--- leaf's box at the column's configured width, and is then kept.
-local function tree_insert(st, key, near, nominal)
+-- leaf's box on screen right now, and is then kept.
+local function tree_insert(st, key, near, box)
   if not st.tree then
     st.tree = { leaf = key }
     return
@@ -127,7 +127,7 @@ local function tree_insert(st, key, near, nominal)
     target = leaves[#leaves]
   end
   local node = tree_find(st.tree, target)
-  local b = tree_box(st.tree, target, { x = 0, y = 0, w = nominal.w, h = nominal.h })
+  local b = tree_box(st.tree, target, box)
   node.leaf = nil
   node.a, node.b = { leaf = target }, { leaf = key }
   node.side, node.ratio = b.w >= b.h, cfg.dwindle_ratio
@@ -154,7 +154,7 @@ end
 
 -- Bring the tree in `st` in line with `keys`: drop leaves that left, insert
 -- new keys next to the window recorded in st.hint[key].
-local function tree_sync(st, keys, nominal)
+local function tree_sync(st, keys, box)
   local present = {}
   for _, k in ipairs(keys) do present[k] = true end
   for _, k in ipairs(tree_leaves(st.tree)) do
@@ -165,7 +165,7 @@ local function tree_sync(st, keys, nominal)
   st.hint = st.hint or {}
   for _, k in ipairs(keys) do
     if not have[k] then
-      tree_insert(st, k, st.hint[k], nominal)
+      tree_insert(st, k, st.hint[k], box)
       have[k] = true
     end
     st.hint[k] = nil
@@ -184,11 +184,12 @@ local function tree_place(n, b, by)
 end
 
 -- Hyprland-style dwindle: a new window splits the window that was focused when
--- it opened, along that window's longer side; closing a window gives its space
--- back to its neighbour. Split directions are decided once, from the column's
--- configured width (not its stretched width), like dwindle:preserve_split.
-register_inner("dwindle", function(ts, box, _, col, nominal, keys)
-  tree_sync(col, keys, nominal)
+-- it opened, along the longer side of that window on screen; closing a window
+-- gives its space back to its neighbour. Each split's direction is decided
+-- when it is made and then kept, like dwindle:preserve_split, so other
+-- columns opening or closing don't rearrange windows inside this one.
+register_inner("dwindle", function(ts, box, _, col, _, keys)
+  tree_sync(col, keys, box)
   local by = {}
   for i, k in ipairs(keys) do by[k] = ts[i] end
   if col.tree then tree_place(col.tree, box, by) end
