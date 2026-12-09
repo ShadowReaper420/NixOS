@@ -401,6 +401,11 @@
               border_color = gradient "base08" "base0E" "ff";
             }
             {
+              name = "column-center-background";
+              match.tag = "col_bg";
+              no_follow_mouse = true;
+            }
+            {
               name = "suppress-maximize-events";
               match.class = ".*";
               suppress_event = "maximize";

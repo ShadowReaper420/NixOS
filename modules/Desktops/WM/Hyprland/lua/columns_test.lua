@@ -288,6 +288,8 @@ local inside = B1.x >= -1 and B2.x >= -1 and B1.x + B1.w <= 1001 and B2.x + B2.w
 check(inside and math.abs(covered - 1000 * 500) < 1000,
       "the other windows are tiled behind it across the whole column")
 check(#raises == nraise + 1 and raises[#raises] == "c3", "c3 is raised above the others, once")
+check(has("c1", "col_bg") and has("c2", "col_bg") and not has("c3", "col_bg"),
+      "background windows are tagged col_bg (no_follow_mouse), the main window isn't")
 msg("refresh")
 check(#raises == nraise + 1, "no extra raise when nothing changed")
 msg("focus u")                                       -- locked: cycles inside the column
@@ -295,16 +297,20 @@ local main = active
 check(main ~= "c3" and math.abs(placed[main].x - 50) < 1 and math.abs(placed[main].w - 900) < 1,
       "keyboard focus brings " .. main .. " to the center")
 check(raises[#raises] == main, main .. " is raised")
+check(not has(main, "col_bg") and has("c3", "col_bg"), "col_bg moves off the new main window and onto c3")
 local before = #raises
 local other = (main == "c1") and "c2" or "c1"
 active = other; fire("window.active", windows[other], 1); run_timers()   -- focus-follows-mouse
 check(math.abs(placed[main].x - 50) < 1 and #raises == before,
       "focus-follows-mouse onto " .. other .. " does not re-center or raise")
+check(has(other, "col_bg") and not has(main, "col_bg"), "focus-follows-mouse leaves the col_bg tags alone")
 active = other; fire("window.active", windows[other], 16); run_timers()  -- click
 check(math.abs(placed[other].x - 50) < 1 and raises[#raises] == other, "clicking " .. other .. " centers and raises it")
 msg("inner next")
 local D = placed["c1"]
 check(D.y < 1 and placed["c2"].x >= 0, "inner next cycles back to dwindle")
+check(not has("c1", "col_bg") and not has("c2", "col_bg") and not has("c3", "col_bg"),
+      "dwindle clears col_bg from every window")
 msg("lock")
 close("c3"); close("c2"); close("c1")
 print("dwindle tree: new windows split the focused window")

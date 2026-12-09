@@ -48,6 +48,9 @@ local cfg = {
   tag_focus    = "col_focus",        -- tag on windows in the focused column
   tag_locked   = "col_locked",       -- tag on windows in the locked column
   tag_col      = "colid_",           -- prefix of the per-window column tag
+  tag_bg       = "col_bg",           -- windows behind the main window in an
+                                     -- overlapping layout (center); a window
+                                     -- rule gives them no_follow_mouse
 }
 
 ---------------------------------------------------------------------------
@@ -342,6 +345,7 @@ local function note_tags(id, tags)
   if applied[id] then return end
   applied[id] = { focus = tags[cfg.tag_focus] or false,
                   locked = tags[cfg.tag_locked] or false,
+                  bg = tags[cfg.tag_bg] or false,
                   col = tagged_col(tags) }
 end
 
@@ -509,11 +513,12 @@ local function flush_tags()
     local a = applied[id] or {}
     if a.focus ~= s.focus then set(id, cfg.tag_focus, s.focus) end
     if a.locked ~= s.locked then set(id, cfg.tag_locked, s.locked) end
+    if a.bg ~= s.bg then set(id, cfg.tag_bg, s.bg) end
     if a.col ~= s.col then
       if a.col then set(id, cfg.tag_col .. a.col, false) end
       set(id, cfg.tag_col .. s.col, true)
     end
-    applied[id] = { focus = s.focus, locked = s.locked, col = s.col }
+    applied[id] = { focus = s.focus, locked = s.locked, bg = s.bg, col = s.col }
   end
   for id, a in pairs(applied) do
     if not want[id] and not win_col[id] then
@@ -526,7 +531,9 @@ local function schedule_tags(wk, focused_col)
   local m = {}
   for wid, cid in pairs(win_col) do
     if cols[cid] and cols[cid].ws == wk then
-      m[wid] = { focus = (cid == focused_col), locked = (cid == locked[wk]), col = cid }
+      local bg = cols[cid].bg
+      m[wid] = { focus = (cid == focused_col), locked = (cid == locked[wk]),
+                 bg = (bg ~= nil and bg[wid] == true), col = cid }
     end
   end
   wanted[wk] = m
@@ -595,7 +602,12 @@ local function recalculate(ctx)
     local focus = index_of(c.keys, col.main_win) or index_of(c.keys, col.focus_win) or 1
     local name = INNER[col.inner] and col.inner or cfg.default_inner
     INNER[name](c.ts, box, focus, col, nominal, c.keys)
+    col.bg = nil
     if INNER_OPTS[name].on_top and #c.ts > 1 then
+      col.bg = {}
+      for j, k in ipairs(c.keys) do
+        if j ~= focus then col.bg[k] = true end
+      end
       local id = c.keys[focus]
       if id and (col.raised ~= id or col.raised_n ~= #c.ts) then
         col.raised, col.raised_n = id, #c.ts
