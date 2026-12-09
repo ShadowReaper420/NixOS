@@ -26,17 +26,15 @@ let
     }:
     let
       pname = "scarletnx";
-      # Upstream publishes rolling nightlies; `latest/download` always points at the newest one, so its
-      # hash changes with every upstream push. To pin, pick a release at
-      # https://github.com/scarletnx/nightly/releases, copy the x86_64 AppImage link into `url`, and update
-      # the hash:   nix store prefetch-file --json <url>
-      version = "nightly";
+      # Pinned to one nightly, so the hash stays valid. To move to a newer one, pick a nightly-* tag at
+      # https://github.com/scarletnx/nightly/releases, put it in `tag`, set hash = "" and rebuild:
+      # the error prints the new hash.
+      tag = "nightly-2026-12-07-c205775";
+      version = lib.removePrefix "nightly-" tag;
 
       src = fetchurl {
-        url = "https://github.com/scarletnx/nightly/releases/latest/download/ScarletNX-linux-x86_64.AppImage";
-        # Matches the nightly this hash was taken from. `latest/download` moves with every upstream push,
-        # so when the build reports a hash mismatch, either update this or pin a release URL (see above).
-        hash = "sha256-4v5t2Fey4/Kgceo/yiDZofmmwoGaNOOyLXy24obcFps=";
+        url = "https://github.com/scarletnx/nightly/releases/download/${tag}/ScarletNX-linux-x86_64.AppImage";
+        hash = "sha256-pY++wZRSaaHku01D2esjsYJxU1vdSiLDgl0yceaH7gc=";
       };
 
       # Unpack the AppImage's filesystem without running its runtime (it is dynamically linked, so it

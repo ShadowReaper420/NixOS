@@ -19,7 +19,7 @@
       den.aspects.spotify
       den.aspects.flatpak
       #den.aspects.nolvus-dashboard
-      #den.aspects.scarletnx
+      den.aspects.scarletnx
       #den.aspects.tennoscope
       den.aspects.luciole 
     ];
