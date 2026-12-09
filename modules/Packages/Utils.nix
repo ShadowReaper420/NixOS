@@ -121,7 +121,8 @@
       ++
       (with pkgs; [
         prismlauncher
-        floorp-bin
+        # Dropped from nixpkgs on 2026-11-27, so it's packaged in ./_floorp
+        (wrapFirefox (callPackage ./_floorp/package.nix { }) { pname = "floorp-bin"; })
         lazygit
         libreoffice
         mpv
