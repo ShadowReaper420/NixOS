@@ -36,6 +36,11 @@ hl = {
   end,
   get_active_window = function() return active and windows[active] or nil end,
   get_monitors = function() return { MON } end,
+  get_windows = function()
+    local list = {}
+    for _, id in ipairs(order) do list[#list + 1] = windows[id] end
+    return list
+  end,
   notification = { create = function() end },
   dsp = {
     focus = function(o) return { kind = "focus", window = o.window } end,
@@ -90,6 +95,7 @@ local function close(id)
   for i, x in ipairs(order) do if x == id then table.remove(order, i) end end
   windows[id], placed[id], tags[id] = nil, nil, nil
   recalc()
+  fire("window.destroy")
   if active == id then active = order[#order]; if active then fire("window.active", windows[active]) end end
   run_timers()
 end
@@ -357,18 +363,20 @@ local frame_file = tmpdir .. "-frames.json"
 COLUMNS_CFG = { frames = true, frame_padding = 8, frame_file = frame_file }
 provider, handlers, timers = nil, {}, {}
 dofile(LAYOUT)
-open("f1"); open("f2")                       -- two columns, f2 focused
+open("f1"); msg("lock"); open("f2"); msg("lock")   -- column 1: f1 + f2
+open("f3")                                         -- column 2: f3 alone, focused
 local function read_frames()
   local fh = io.open(frame_file); if not fh then return nil end
   local txt = fh:read("a"); fh:close(); return txt
 end
+local function count(txt) local n = 0; for _ in (txt or ""):gmatch('"state"') do n = n + 1 end; return n end
 local txt = read_frames()
 check(txt ~= nil and txt:match('"name":"DP%-2"') ~= nil, "frames file written with the monitor")
-local n = 0; for _ in (txt or ""):gmatch('"state"') do n = n + 1 end
-check(n == 2, "one frame per column (" .. n .. ")")
-check((txt or ""):match('"state":"focus"') and (txt or ""):match('"state":"normal"'), "focused column marked focus, the other normal")
-check(placed["f1"].x >= 8 and placed["f1"].y >= 8 and placed["f1"].h <= 500 - 16, "windows are inset by frame_padding")
-msg("lock")
+check(count(txt) == 1, "only the column with two windows has a frame (" .. count(txt) .. ")")
+check((txt or ""):match('"state":"normal"') ~= nil, "it isn't focused, so it's marked normal")
+check(placed["f1"].x >= 8 and placed["f1"].y >= 8, "windows in the framed column are inset by frame_padding")
+check(placed["f3"].y == 0 and math.abs(placed["f3"].h - 500) < 1, "the single-window column isn't padded")
+msg("focuscol l"); msg("lock")
 txt = read_frames()
 check((txt or ""):match('"state":"locked"') ~= nil, "locked column marked locked")
 MON.active_special_workspace = { id = -99 }
@@ -382,11 +390,15 @@ txt = read_frames()
 check(txt and not txt:match('"state"'), "switching to another workspace hides this workspace's frames")
 MON.active_workspace = WS
 fire("workspace.active"); run_timers()
-txt = read_frames()
-local n2 = 0; for _ in (txt or ""):gmatch('"state"') do n2 = n2 + 1 end
-check(n2 == 2, "switching back shows them again")
+check(count(read_frames()) == 1, "switching back shows them again")
 msg("lock")
-close("f2"); close("f1")
+close("f3")
+check(count(read_frames()) == 1, "closing the single-window column keeps the other frame")
+close("f2")
+check(count(read_frames()) == 0, "a column down to one window loses its frame")
+close("f1")
+txt = read_frames()
+check(txt ~= nil and count(txt) == 0, "closing every window on the workspace leaves no frames")
 os.remove(frame_file)
 COLUMNS_CFG = { frames = false }
 

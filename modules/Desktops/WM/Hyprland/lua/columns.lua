@@ -8,10 +8,10 @@
 -- Focus a column by focusing any window in it. A column can be locked: new
 -- windows then open in it, and focus/move keys stay inside it.
 --
--- With cfg.frames on, the frame of every visible column is written to
--- cfg.frame_file (per monitor, in monitor coordinates) for the
--- hypr-column-frames overlay to draw, and windows are inset by
--- cfg.frame_padding to make room for it.
+-- With cfg.frames on, the frame of every visible column with more than one
+-- window is written to cfg.frame_file (per monitor, in monitor coordinates)
+-- for the hypr-column-frames overlay to draw, and those columns' windows are
+-- inset by cfg.frame_padding to make room for it.
 --
 -- The focused column and the locked column are shown with border colours:
 -- their windows get the tags below, and window rules in the Nix config colour
@@ -606,8 +606,24 @@ local function num(v)
   return string.format("%.1f", tonumber(v) or 0)
 end
 
+-- Tiled windows on workspace `id`, or nil if the windows can't be listed.
+local function tiled_count(id)
+  local ok, wins = pcall(hl.get_windows)
+  if not ok or type(wins) ~= "table" then return nil end
+  local n = 0
+  for _, w in ipairs(wins) do
+    local ws = field(w, "workspace")
+    if ws and field(ws, "id") == id and not field(w, "floating") and field(w, "mapped") ~= false then
+      n = n + 1
+    end
+  end
+  return n
+end
+
 -- Write the frames that are visible right now: for each monitor, the columns
 -- of its active workspace (none while a special workspace is open there).
+-- Hyprland doesn't run the layout once a workspace has no tiled windows left,
+-- so an emptied workspace's frames are dropped here.
 local function export_frames()
   export_pending = false
   if not cfg.frames then return end
@@ -619,6 +635,7 @@ local function export_frames()
     local ws = field(m, "active_workspace")
     local id = ws and field(ws, "id")
     local rects = {}
+    if id ~= nil and tiled_count(id) == 0 then frame_geo[tostring(id)] = nil end
     if id ~= nil and field(m, "active_special_workspace") == nil then
       for _, f in ipairs(frame_geo[tostring(id)] or {}) do
         rects[#rects + 1] = string.format('{"x":%s,"y":%s,"w":%s,"h":%s,"state":%s}',
@@ -664,7 +681,7 @@ local function recalculate(ctx)
   for i, c in ipairs(list) do
     local col = cols[c.id]
     local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
-    if cfg.frames then
+    if cfg.frames and #c.ts > 1 then
       local half = cfg.frame_padding / 2
       frames[#frames + 1] = {
         x = box.x + half, y = box.y + half, w = box.w - 2 * half, h = box.h - 2 * half,
@@ -868,8 +885,10 @@ hl.layout.register("columns", { recalculate = recalculate, layout_msg = layout_m
 
 -- Mouse clicks and other focus changes: re-run the layout so the focused
 -- column (and its border colour) follows.
-for _, ev in ipairs({ "workspace.active", "workspace.special_active",
-                     "workspace.move_to_monitor", "monitor.added", "monitor.removed" }) do
+for _, ev in ipairs({ "workspace.active", "workspace.special_active", "workspace.move_to_monitor",
+                     "workspace.removed", "monitor.added", "monitor.removed",
+                     "window.close", "window.destroy", "window.move_to_workspace",
+                     "window.update_state" }) do
   pcall(hl.on, ev, function() schedule_export() end)
 end
 
