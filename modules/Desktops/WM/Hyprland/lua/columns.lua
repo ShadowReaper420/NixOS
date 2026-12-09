@@ -8,6 +8,11 @@
 -- Focus a column by focusing any window in it. A column can be locked: new
 -- windows then open in it, and focus/move keys stay inside it.
 --
+-- With cfg.frames on, the frame of every visible column is written to
+-- cfg.frame_file (per monitor, in monitor coordinates) for the
+-- hypr-column-frames overlay to draw, and windows are inset by
+-- cfg.frame_padding to make room for it.
+--
 -- The focused column and the locked column are shown with border colours:
 -- their windows get the tags below, and window rules in the Nix config colour
 -- tagged windows.
@@ -48,10 +53,16 @@ local cfg = {
   tag_focus    = "col_focus",        -- tag on windows in the focused column
   tag_locked   = "col_locked",       -- tag on windows in the locked column
   tag_col      = "colid_",           -- prefix of the per-window column tag
+  frames       = true,               -- export column frames for the overlay
+  frame_padding = 8,                 -- room inside each column for its frame, px
+  frame_file   = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-columns.json",
   tag_bg       = "col_bg",           -- windows behind the main window in an
                                      -- overlapping layout (center); a window
                                      -- rule gives them no_follow_mouse
 }
+
+-- Settings can be overridden by a global COLUMNS_CFG table (used by the tests).
+for k, v in pairs(rawget(_G, "COLUMNS_CFG") or {}) do cfg[k] = v end
 
 ---------------------------------------------------------------------------
 -- Inner layouts. Each one places the targets `ts` inside `box`.
@@ -578,6 +589,60 @@ local function into_view(vx, left, width, aw)
   return vx
 end
 
+---------------------------------------------------------------------------
+-- Column frames for the overlay
+---------------------------------------------------------------------------
+
+local frame_geo = {}   -- workspace key -> { {x, y, w, h, state} ... } in global coords
+local export_pending = false
+
+local function json_str(v)
+  return '"' .. tostring(v):gsub('[%c"\\]', function(ch)
+    return string.format("\\u%04x", ch:byte())
+  end) .. '"'
+end
+
+local function num(v)
+  return string.format("%.1f", tonumber(v) or 0)
+end
+
+-- Write the frames that are visible right now: for each monitor, the columns
+-- of its active workspace (none while a special workspace is open there).
+local function export_frames()
+  export_pending = false
+  if not cfg.frames then return end
+  local ok, mons = pcall(hl.get_monitors)
+  if not ok or type(mons) ~= "table" then return end
+  local out = {}
+  for _, m in ipairs(mons) do
+    local mx, my = tonumber(field(m, "x")) or 0, tonumber(field(m, "y")) or 0
+    local ws = field(m, "active_workspace")
+    local id = ws and field(ws, "id")
+    local rects = {}
+    if id ~= nil and field(m, "active_special_workspace") == nil then
+      for _, f in ipairs(frame_geo[tostring(id)] or {}) do
+        rects[#rects + 1] = string.format('{"x":%s,"y":%s,"w":%s,"h":%s,"state":%s}',
+          num(f.x - mx), num(f.y - my), num(f.w), num(f.h), json_str(f.state))
+      end
+    end
+    out[#out + 1] = string.format('{"name":%s,"x":%s,"y":%s,"frames":[%s]}',
+      json_str(field(m, "name") or ""), num(mx), num(my), table.concat(rects, ","))
+  end
+  local tmp = cfg.frame_file .. ".tmp"
+  local f = io.open(tmp, "w")
+  if not f then return end
+  f:write('{"monitors":[' .. table.concat(out, ",") .. ']}\n')
+  f:close()
+  os.rename(tmp, cfg.frame_file)
+end
+
+local function schedule_export()
+  if cfg.frames and not export_pending then
+    export_pending = true
+    later(export_frames)
+  end
+end
+
 local function recalculate(ctx)
   if #ctx.targets == 0 then return end
   local wk, list, fi = build(ctx)
@@ -595,9 +660,19 @@ local function recalculate(ctx)
   st.fcol, st.fleft, st.fwidth = cur.id, left[fi], width[fi]
   st.vx = clamp(vx, content, a.w)
 
+  local frames = {}
   for i, c in ipairs(list) do
     local col = cols[c.id]
     local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
+    if cfg.frames then
+      local half = cfg.frame_padding / 2
+      frames[#frames + 1] = {
+        x = box.x + half, y = box.y + half, w = box.w - 2 * half, h = box.h - 2 * half,
+        state = (c.id == locked[wk]) and "locked" or ((i == fi) and "focus" or "normal"),
+      }
+      local p = cfg.frame_padding
+      box = { x = box.x + p, y = box.y + p, w = box.w - 2 * p, h = box.h - 2 * p }
+    end
     local nominal = { w = col.width * a.w, h = a.h }
     local focus = index_of(c.keys, col.main_win) or index_of(c.keys, col.focus_win) or 1
     local name = INNER[col.inner] and col.inner or cfg.default_inner
@@ -621,6 +696,8 @@ local function recalculate(ctx)
   end
 
   schedule_tags(wk, cur.id)
+  frame_geo[wk] = frames
+  schedule_export()
 end
 
 ---------------------------------------------------------------------------
@@ -791,6 +868,11 @@ hl.layout.register("columns", { recalculate = recalculate, layout_msg = layout_m
 
 -- Mouse clicks and other focus changes: re-run the layout so the focused
 -- column (and its border colour) follows.
+for _, ev in ipairs({ "workspace.active", "workspace.special_active",
+                     "workspace.move_to_monitor", "monitor.added", "monitor.removed" }) do
+  pcall(hl.on, ev, function() schedule_export() end)
+end
+
 local refresh_pending = false
 hl.on("window.active", function(w, reason)
   last_ffm = (math.floor(tonumber(reason) or 0) % 2) == 1
