@@ -308,15 +308,15 @@
             (bind "SUPER + right"      ''hl.dsp.layout("focus r")'')
             (bind "SUPER + up"         ''hl.dsp.layout("focus u")'')
             (bind "SUPER + down"       ''hl.dsp.layout("focus d")'')
-            (bind "SUPER + period"     ''hl.dsp.layout("move r")'')
+            (bind "SUPER + period"     ''hl.dsp.layout("movewin r")'')
             (bind "SUPER + comma"      ''hl.dsp.layout("expel")'')
             (bind "SUPER + C"          ''hl.dsp.layout("lock")'')
             (bind "SUPER + SHIFT + C"  ''hl.dsp.layout("inner next")'')
-            (bind "SUPER + CTRL + left"  ''hl.dsp.layout("swapcol l")'')
-            (bind "SUPER + CTRL + right" ''hl.dsp.layout("swapcol r")'')
+            (bind "SUPER + CTRL + left"  ''hl.dsp.layout("movewin l")'')
+            (bind "SUPER + CTRL + right" ''hl.dsp.layout("movewin r")'')
 
-            # Move the active window: left/right into the neighbouring column
-            # (a new one at the ends), up/down within its column.
+            # Unlocked: left/right move the whole column. Locked: they reorder
+            # windows inside it. Up/down always reorder within the column.
             (bind "SUPER + SHIFT + left"  ''hl.dsp.layout("move l")'')
             (bind "SUPER + SHIFT + right" ''hl.dsp.layout("move r")'')
             (bind "SUPER + SHIFT + up"    ''hl.dsp.layout("move u")'')

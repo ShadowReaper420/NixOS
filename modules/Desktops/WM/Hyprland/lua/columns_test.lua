@@ -50,6 +50,10 @@ hl = {
       assert(sign == "+" or sign == "-", "tag must be +/-")
       tags[id] = tags[id] or {}
       tags[id][name] = (sign == "+") or nil
+      local list = {}
+      for k in pairs(tags[id]) do list[#list + 1] = k end
+      table.sort(list)
+      windows[id].tags = list
     elseif d.kind == "layout" then
       local r = provider.layout_msg(ctx(), d.msg); assert(r == true, "layout msg failed: " .. tostring(r))
       recalc()
@@ -131,13 +135,20 @@ print("unlock: move into neighbouring column")
 msg("lock")
 check(not has("b", "col_locked"), "unlock clears col_locked")
 active = "e"; fire("window.active", windows["e"]); run_timers()
+local bx, dx, cx = px("b"), px("d"), px("c")
 msg("move r")
-check(px("e") > px("c") and px("e") < px("c") + 500 and placed["c"].w < 500, "move r puts e into column c (split beside c)")
+check(px("b") > px("c") and px("d") > px("c") and px("e") > px("c"), "unlocked move r moves the whole column b,d,e past c")
+check(math.abs((px("d") - px("b")) - (dx - bx)) < 1, "the column's windows stay together when it moves")
+msg("move l")
+check(px("b") < px("c") and px("e") < px("c"), "move l moves the column back")
+msg("movewin r")
+check(px("e") > px("c") and px("e") < px("c") + 500 and placed["c"].w < 500, "movewin r puts only e into column c (split beside c)")
+check(px("b") < px("c") and px("d") < px("c"), "movewin leaves b and d in their column")
 check(has("e", "col_focus") and has("c", "col_focus") and not has("b", "col_focus"), "focus tag follows e into column c")
 
-print("move at the right edge makes a new column, expel")
-msg("move r")
-check(px("e") > px("c"), "move r from the last column opens a new one")
+print("movewin at the right edge makes a new column, expel")
+msg("movewin r")
+check(px("e") > px("c"), "movewin r from the last column opens a new one")
 active = "d"; fire("window.active", windows["d"]); run_timers()
 msg("expel")
 check(px("d") ~= px("b"), "expel moves d into its own column")
@@ -160,6 +171,54 @@ local r = provider.layout_msg(ctx(), "inner nope")
 check(type(r) == "string", "unknown inner layout is rejected with a message")
 r = provider.layout_msg(ctx(), "bogus")
 check(type(r) == "string", "unknown message is rejected with a message")
+
+print("config reload: columns and lock come back from tags")
+active = "b"; fire("window.active", windows["b"]); run_timers()
+msg("movewin r")                         -- b joins the next column, so it holds 2 windows
+local grp = {}
+for _, id in ipairs(order) do grp[id] = px(id) end
+msg("lock")
+local locked_before = {}
+for _, id in ipairs(order) do locked_before[id] = has(id, "col_locked") end
+local tagged = 0
+for _, id in ipairs(order) do
+  for _, t in ipairs(windows[id].tags or {}) do if t:match("^colid_%d+$") then tagged = tagged + 1 end end
+end
+check(tagged == #order, "every window carries one colid tag (" .. tagged .. "/" .. #order .. ")")
+-- simulate Hyprland re-running the config: fresh Lua state, same windows and tags
+provider, handlers, timers = nil, {}, {}
+dofile(LAYOUT)
+recalc(); run_timers()
+local function col_of(id)
+  for _, t in ipairs(windows[id].tags or {}) do
+    local n = t:match("^colid_(%d+)$"); if n then return n end
+  end
+end
+local span, members = {}, {}
+for _, id in ipairs(order) do
+  local c, b = col_of(id), placed[id]
+  members[c] = (members[c] or 0) + 1
+  local s = span[c] or { lo = math.huge, hi = -math.huge }
+  s.lo, s.hi = math.min(s.lo, b.x), math.max(s.hi, b.x + b.w)
+  span[c] = s
+end
+local multi = 0
+for _, n in pairs(members) do if n > 1 then multi = multi + 1 end end
+check(multi >= 1, "a multi-window column survives the reload")
+local separate = true
+for a, sa in pairs(span) do for b, sb in pairs(span) do
+  if a ~= b and sa.lo < sb.hi - 1 and sb.lo < sa.hi - 1 then separate = false end
+end end
+check(separate, "after reload, windows sharing a colid tag form one column and columns don't overlap")
+local lock_ok = true
+for _, id in ipairs(order) do
+  if locked_before[id] ~= has(id, "col_locked") then lock_ok = false end
+end
+check(lock_ok, "the locked column is still locked after reload")
+open("z1")
+check(col_of("z1") ~= nil and has("z1", "col_locked"), "a new window after reload joins the still-locked column")
+msg("lock")
+close("z1")
 
 print("close windows -> state pruned")
 close("e"); close("d")
