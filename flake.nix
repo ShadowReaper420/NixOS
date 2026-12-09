@@ -33,6 +33,10 @@
       url = "github:gvolpe/niri-scratchpad";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nix-doom-emacs-unstraightened = {
+      url = "github:marienz/nix-doom-emacs-unstraightened";
+      inputs.nixpkgs.follows = "";
+    };
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=latest";
     nixpak = {
       url = "github:nixpak/nixpak";
