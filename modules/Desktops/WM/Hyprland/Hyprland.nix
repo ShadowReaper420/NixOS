@@ -98,14 +98,15 @@
         portal = {
           config.hyprland = {
             default = ["hyprland" "gtk"];
-            "org.freedesktop.impl.portal.FileChooser" = "kde";
+            "org.freedesktop.impl.portal.FileChooser" = ["luciole" "kde"];
             "org.freedesktop.impl.portal.Secret" = "kwallet";
           }; 
 
           # Every backend named above has to be installed, or its calls fail.
           # programs.hyprland already adds the hyprland and gtk portals.
           extraPortals = [
-            pkgs.kdePackages.xdg-desktop-portal-kde  # FileChooser
+            inputs.luciole.packages.${pkgs.stdenv.hostPlatform.system}.default  # FileChooser
+            pkgs.kdePackages.xdg-desktop-portal-kde  # FileChooser fallback
             pkgs.kdePackages.kwallet                 # Secret (also registers its D-Bus services)
           ];
 
