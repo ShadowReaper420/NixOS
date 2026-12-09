@@ -181,6 +181,7 @@
             { _args = [ "XCURSOR_SIZE" "24" ]; }
             { _args = [ "HYPRCURSOR_SIZE" "24" ];}
             # { _args = ["QT_QPA_PLATFORMTHEME" "qt6ct"]; }
+            { _args = [ "NIXOS_OZONE_WL" "1" ]; }
           ];
 
           monitor = [
