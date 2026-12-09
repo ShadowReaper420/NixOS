@@ -42,8 +42,8 @@ local cfg = {
   follow_focus = true,               -- scroll to keep the focused column on screen
   default_inner = "dwindle",
   dwindle_ratio = 0.5,
-  center_margin = 60,                -- center layout: gap around the main window,
-                                     -- px, or { x, y }
+  center_size = 0.9,                 -- center layout: main window's share of the
+                                     -- column, or { w, h }
   center_offset = { 0, 0 },          -- center layout: shift of the main window, px
   tag_focus    = "col_focus",        -- tag on windows in the focused column
   tag_locked   = "col_locked",       -- tag on windows in the locked column
@@ -195,8 +195,8 @@ register_inner("dwindle", function(ts, box, _, col, _, keys)
   if col.tree then tree_place(col.tree, box, by) end
 end)
 
--- Like pyprland's layout_center: the main window is big and centered (inset by
--- center_margin, shifted by center_offset) on top, and the other windows are
+-- Like pyprland's layout_center: the main window is big and centered (center_size
+-- of the column, shifted by center_offset) on top, and the other windows are
 -- tiled with dwindle behind it. Focus another window in the column (keyboard
 -- or click) to bring it to the center.
 register_inner("center", function(ts, box, focus, col, nominal, keys)
@@ -216,14 +216,13 @@ register_inner("center", function(ts, box, focus, col, nominal, keys)
   col.center_bg.hint = col.hint
   INNER.dwindle(bg, box, 1, col.center_bg, nominal, bgkeys)
 
-  local m = cfg.center_margin
-  local mx, my = m, m
-  if type(m) == "table" then mx, my = m[1], m[2] end
-  mx = math.min(mx, box.w * 0.25)
-  my = math.min(my, box.h * 0.25)
+  local sz = cfg.center_size
+  local fw, fh = sz, sz
+  if type(sz) == "table" then fw, fh = sz[1], sz[2] end
+  local w, h = box.w * fw, box.h * fh
   local off = cfg.center_offset or { 0, 0 }
-  ts[focus]:place({ x = box.x + mx + off[1], y = box.y + my + off[2],
-                    w = box.w - 2 * mx, h = box.h - 2 * my })
+  ts[focus]:place({ x = box.x + (box.w - w) / 2 + off[1], y = box.y + (box.h - h) / 2 + off[2],
+                    w = w, h = h })
 end, { on_top = true })
 
 ---------------------------------------------------------------------------
