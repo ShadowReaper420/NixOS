@@ -96,6 +96,11 @@
             "org.freedesktop.impl.portal.FileChooser" = "kde";
           }; 
 
+          # Every backend named above has to be installed, or its calls fail.
+          # programs.hyprland already adds the hyprland and gtk portals; the
+          # kde one for the file chooser has to be added here.
+          extraPortals = [ pkgs.kdePackages.xdg-desktop-portal-kde ];
+
 
 
         };
@@ -323,6 +328,21 @@
               scrollcols = ''hl.dsp.layout("expel")'';
             })
 
+            # Move the active window. In scrolling, left/right moves it into the
+            # neighbouring column and up/down moves it within its column.
+            (lbind "SUPER + SHIFT + left" {
+              scrolling  = ''hl.dsp.window.move({ direction = "l" })'';
+              scrollcols = ''hl.dsp.layout("consume left")'';
+              other      = ''hl.dsp.window.move({ direction = "l" })'';
+            })
+            (lbind "SUPER + SHIFT + right" {
+              scrolling  = ''hl.dsp.window.move({ direction = "r" })'';
+              scrollcols = ''hl.dsp.layout("consume right")'';
+              other      = ''hl.dsp.window.move({ direction = "r" })'';
+            })
+            (bind "SUPER + SHIFT + up"   ''hl.dsp.window.move({ direction = "u" })'')
+            (bind "SUPER + SHIFT + down" ''hl.dsp.window.move({ direction = "d" })'')
+
             (bind "SUPER + T"          ''hl.dsp.exec_cmd("kitty")'')
             (bind "SUPER + F"          ''hl.dsp.exec_cmd("floorp")'')
             #(bind "SUPER + E"          ''hl.dsp.exec_cmd("dolphin")'')
@@ -330,7 +350,7 @@
             (bind "SUPER + E"           ''hl.dsp.exec_cmd("App_Menu")'')
             (bind "SUPER + Q"          "hl.dsp.window.close()")
             (bind "SUPER + P"          ''hl.dsp.exec_cmd("hyprshot -m region --clipboard-only")'' )
-            (bind "SUPER + SHIFT+ P"   ''hl.dsp.exec_cmd("hypershot -m window --clipboard-only")'' )
+            (bind "SUPER + SHIFT + P"  ''hl.dsp.exec_cmd("hyprshot -m window --clipboard-only")'' )
 
 
 
