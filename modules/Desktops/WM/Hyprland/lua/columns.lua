@@ -250,6 +250,8 @@ end, { on_top = true })
 ---------------------------------------------------------------------------
 
 local win_col = {}  -- stable id -> column id
+local boxes   = {}  -- stable id -> box it was last placed in
+local pending_focus = nil  -- window the layout just asked Hyprland to focus
 local cols    = {}  -- column id -> { ws, pos, width, inner, wins = {ids}, seen, focus_win }
 local locked  = {}  -- workspace key -> locked column id
 local views   = {}  -- workspace key -> { vx, fcol, fleft, fwidth }
@@ -389,7 +391,11 @@ end
 
 local function build(ctx)
   local wk = ws_key(ctx)
-  local aid = active_id()
+  -- Until Hyprland has focused the window we asked for, treat it as active, so
+  -- the relayout right after a focus message already scrolls it into view
+  -- (Hyprland warps the cursor to it; if it were still off screen, the cursor
+  -- would land on the next monitor).
+  local aid = pending_focus or active_id()
   local per = {}          -- column id -> { {t, key} ... }
   local fresh = {}        -- targets without a column on this workspace
   local alive = {}        -- stable ids present now
@@ -698,7 +704,15 @@ local function recalculate(ctx)
     local nominal = { w = col.width * a.w, h = a.h }
     local focus = index_of(c.keys, col.main_win) or index_of(c.keys, col.focus_win) or 1
     local name = INNER[col.inner] and col.inner or cfg.default_inner
-    INNER[name](c.ts, box, focus, col, nominal, c.keys)
+    local placed_ts = {}
+    for j, t in ipairs(c.ts) do
+      local key = c.keys[j]
+      placed_ts[j] = { window = t.window, index = t.index, place = function(_, b)
+        boxes[key] = { x = b.x, y = b.y, w = b.w, h = b.h }
+        t:place(b)
+      end }
+    end
+    INNER[name](placed_ts, box, focus, col, nominal, c.keys)
     col.bg = nil
     if INNER_OPTS[name].on_top and #c.ts > 1 then
       col.bg = {}
@@ -728,8 +742,34 @@ end
 
 local function focus_window(id)
   if id then
-    later(function() pcall(hl.dispatch, hl.dsp.focus({ window = "stableid:" .. id })) end)
+    pending_focus = id
+    later(function()
+      pcall(hl.dispatch, hl.dsp.focus({ window = "stableid:" .. id }))
+      if pending_focus == id then pending_focus = nil end
+    end)
   end
+end
+
+-- The nearest window in direction l/r/u/d from `from` inside the column, by
+-- where they were last placed; nil if there is none.
+local function neighbour_in_col(col, from, dir)
+  local a = boxes[from]
+  if not a then return nil end
+  local best, bestd
+  for _, k in ipairs(col.wins) do
+    local b = boxes[k]
+    if k ~= from and b then
+      local overlap_y = b.y < a.y + a.h - 1 and b.y + b.h > a.y + 1
+      local overlap_x = b.x < a.x + a.w - 1 and b.x + b.w > a.x + 1
+      local ok, d
+      if dir == "r" then ok, d = overlap_y and b.x >= a.x + a.w - 1, b.x - (a.x + a.w)
+      elseif dir == "l" then ok, d = overlap_y and b.x + b.w <= a.x + 1, a.x - (b.x + b.w)
+      elseif dir == "d" then ok, d = overlap_x and b.y >= a.y + a.h - 1, b.y - (a.y + a.h)
+      else ok, d = overlap_x and b.y + b.h <= a.y + 1, a.y - (b.y + b.h) end
+      if ok and (not bestd or d < bestd) then best, bestd = k, d end
+    end
+  end
+  return best
 end
 
 local function layout_msg(ctx, msg)
@@ -755,7 +795,12 @@ local function layout_msg(ctx, msg)
 
   elseif cmd == "focus" then
     local d = (arg == "l" or arg == "u") and -1 or 1
-    if is_locked or arg == "u" or arg == "d" then
+    local name = INNER[col.inner] and col.inner or cfg.default_inner
+    local near = (not INNER_OPTS[name].on_top) and neighbour_in_col(col, col.wins[pos_in], arg) or nil
+    if near then
+      touch(cur.id, near)
+      focus_window(near)
+    elseif is_locked or arg == "u" or arg == "d" then
       local j = step_in_col(d)
       if j then touch(cur.id, col.wins[j]); focus_window(col.wins[j]) end
     else

@@ -10,6 +10,7 @@ local AREA = { x = 0, y = 0, w = 1000, h = 500 }
 local windows, order, placed, tags = {}, {}, {}, {}
 local active, provider, handlers, timers = nil, nil, {}, {}
 local failures, log_dispatch, raises = 0, {}, {}
+local warp_at = nil   -- where the focused window was when it got focus (Hyprland warps the cursor there)
 
 local function target_for(w, i)
   return { window = w, index = i, place = function(self, b)
@@ -54,6 +55,7 @@ hl = {
     table.insert(log_dispatch, d.kind)
     if d.kind == "focus" then
       local id = selector_id(d.window); assert(windows[id], "focus on unknown window " .. tostring(d.window))
+      warp_at = placed[id] and { x = placed[id].x, w = placed[id].w } or nil
       active = id; fire("window.active", windows[id])
     elseif d.kind == "tag" then
       local id = selector_id(d.window); assert(id, "tag without stableid selector")
@@ -414,6 +416,29 @@ txt = read_frames()
 check(txt ~= nil and count(txt) == 0, "closing every window on the workspace leaves no frames")
 os.remove(frame_file)
 COLUMNS_CFG = { frames = false }
+
+print("focus scrolls before Hyprland warps the cursor (no jumping to the other monitor)")
+open("m1"); open("m2"); open("m3")          -- three 500px columns, only two fit
+active = "m1"; fire("window.active", windows["m1"]); run_timers()
+msg("focus l")
+msg("focus r"); msg("focus r")
+check(active == "m3", "focus r twice reaches the third column")
+check(warp_at and warp_at.x >= 0 and warp_at.x + warp_at.w <= 1000,
+      "it was already scrolled on screen when focused (" .. (warp_at and (warp_at.x .. ".." .. (warp_at.x + warp_at.w)) or "?") .. ")")
+close("m3"); close("m2"); close("m1")
+
+print("arrow focus reaches side-by-side windows inside a column first")
+open("s1"); msg("lock"); open("s2"); msg("lock")   -- column 1: s1 | s2 (side by side)
+open("s3")                                         -- column 2
+active = "s1"; fire("window.active", windows["s1"]); run_timers()
+check(placed["s2"].x > placed["s1"].x and placed["s2"].y == placed["s1"].y, "s1 and s2 sit side by side")
+msg("focus r")
+check(active == "s2", "focus r from s1 goes to s2 beside it, not to the next column")
+msg("focus r")
+check(active == "s3", "focus r from s2 then goes to the next column")
+msg("focus l"); check(active == "s2", "focus l comes back to s2 (the column's last focused window)")
+msg("focus l"); check(active == "s1", "and focus l again reaches s1")
+close("s3"); close("s2"); close("s1")
 
 local nfocus = 0
 for _, k in ipairs(log_dispatch) do if k == "focus" then nfocus = nfocus + 1 end end
