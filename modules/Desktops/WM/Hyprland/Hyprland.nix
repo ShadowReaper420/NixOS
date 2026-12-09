@@ -203,7 +203,9 @@
               };
 
               allow_tearing = false;
-              layout = "scrolling";
+              # lua/columns.lua: scrolling columns, each with its own inner layout.
+              # Set back to "scrolling" for the built-in layout.
+              layout = "lua:columns";
             };
 
             group.col = {
@@ -298,20 +300,27 @@
 
           bind = [
 
-            # Scrolling layout (used on every workspace)
+            # Columns layout (lua/columns.lua). In a locked column, focus and
+            # move keys stay inside the column.
             (bind "SUPER + M"          ''hl.dsp.layout("colresize 1.0")'')
             (bind "SUPER + V"          ''hl.dsp.layout("colresize +conf")'')
             (bind "SUPER + left"       ''hl.dsp.layout("focus l")'')
             (bind "SUPER + right"      ''hl.dsp.layout("focus r")'')
-            (bind "SUPER + period"     ''hl.dsp.window.move({ direction = "r" })'')
-            (bind "SUPER + comma"      ''hl.dsp.layout("promote")'')
+            (bind "SUPER + up"         ''hl.dsp.layout("focus u")'')
+            (bind "SUPER + down"       ''hl.dsp.layout("focus d")'')
+            (bind "SUPER + period"     ''hl.dsp.layout("move r")'')
+            (bind "SUPER + comma"      ''hl.dsp.layout("expel")'')
+            (bind "SUPER + C"          ''hl.dsp.layout("lock")'')
+            (bind "SUPER + SHIFT + C"  ''hl.dsp.layout("inner next")'')
+            (bind "SUPER + CTRL + left"  ''hl.dsp.layout("swapcol l")'')
+            (bind "SUPER + CTRL + right" ''hl.dsp.layout("swapcol r")'')
 
-            # Move the active window: left/right into the neighbouring column,
-            # up/down within its column.
-            (bind "SUPER + SHIFT + left"  ''hl.dsp.window.move({ direction = "l" })'')
-            (bind "SUPER + SHIFT + right" ''hl.dsp.window.move({ direction = "r" })'')
-            (bind "SUPER + SHIFT + up"    ''hl.dsp.window.move({ direction = "u" })'')
-            (bind "SUPER + SHIFT + down"  ''hl.dsp.window.move({ direction = "d" })'')
+            # Move the active window: left/right into the neighbouring column
+            # (a new one at the ends), up/down within its column.
+            (bind "SUPER + SHIFT + left"  ''hl.dsp.layout("move l")'')
+            (bind "SUPER + SHIFT + right" ''hl.dsp.layout("move r")'')
+            (bind "SUPER + SHIFT + up"    ''hl.dsp.layout("move u")'')
+            (bind "SUPER + SHIFT + down"  ''hl.dsp.layout("move d")'')
 
             (bind "SUPER + T"          ''hl.dsp.exec_cmd("kitty")'')
             (bind "SUPER + F"          ''hl.dsp.exec_cmd("floorp")'')
@@ -353,6 +362,24 @@
           ];
 
           window_rule = [
+            # Column colours for lua/columns.lua. Its windows are tagged
+            # col_focus (focused column) and col_locked (locked column).
+            # Later rules win, so locked beats focused.
+            {
+              name = "column-focused";
+              match = { tag = "col_focus"; focus = false; };
+              border_color = gradient "base0D" "base0C" "ee";
+            }
+            {
+              name = "column-locked";
+              match = { tag = "col_locked"; focus = false; };
+              border_color = gradient "base08" "base09" "ee";
+            }
+            {
+              name = "column-locked-active";
+              match = { tag = "col_locked"; focus = true; };
+              border_color = gradient "base08" "base0E" "ff";
+            }
             {
               name = "suppress-maximize-events";
               match.class = ".*";
@@ -459,6 +486,9 @@
         # Loops can't be expressed in `settings`, so this stays as a Lua module.
         # Home-manager generates the require() for it in hyprland.lua.
         extraLuaFiles = {
+
+          # Registers the "columns" layout (general.layout = "lua:columns").
+          "05-columns" = builtins.readFile ./lua/columns.lua;
 
 
           "10-workspaces" = ''
