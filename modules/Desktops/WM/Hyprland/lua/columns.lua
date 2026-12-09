@@ -44,8 +44,11 @@ local cfg = {
 
 ---------------------------------------------------------------------------
 -- Inner layouts. Each one places the targets `ts` inside `box`.
--- `focus` is the index (in ts) of the column's focused window.
--- To add one: register_inner("name", function(ts, box, focus) ... end)
+-- `focus` is the index (in ts) of the column's focused window, `col` is the
+-- column's state table (for anything the layout wants to remember), and
+-- `nominal` is the column's box at its configured width, before it is
+-- stretched to fill spare room.
+-- To add one: register_inner("name", function(ts, box, focus, col, nominal) ... end)
 ---------------------------------------------------------------------------
 
 local INNER, INNER_ORDER = {}, {}
@@ -56,21 +59,35 @@ local function register_inner(name, fn)
 end
 
 -- Each window takes `dwindle_ratio` of the remaining box, splitting along the
--- longer side, like Hyprland's dwindle layout.
-register_inner("dwindle", function(ts, box)
+-- longer side, like Hyprland's dwindle layout. Like dwindle:preserve_split,
+-- each split's direction is decided once (from the column's configured width,
+-- not its stretched width) and then kept, so opening or closing other columns
+-- doesn't rearrange the windows inside this one.
+register_inner("dwindle", function(ts, box, _, col, nominal)
+  col.splits = col.splits or {}
   local b = { x = box.x, y = box.y, w = box.w, h = box.h }
+  local nw, nh = nominal.w, nominal.h
   local r = cfg.dwindle_ratio
   for i, t in ipairs(ts) do
     if i == #ts then
       t:place(b)
-    elseif b.w >= b.h then
+      return
+    end
+    local side = col.splits[i]
+    if side == nil then
+      side = nw >= nh
+      col.splits[i] = side
+    end
+    if side then
       local w1 = b.w * r
       t:place({ x = b.x, y = b.y, w = w1, h = b.h })
       b = { x = b.x + w1, y = b.y, w = b.w - w1, h = b.h }
+      nw = nw * (1 - r)
     else
       local h1 = b.h * r
       t:place({ x = b.x, y = b.y, w = b.w, h = h1 })
       b = { x = b.x, y = b.y + h1, w = b.w, h = b.h - h1 }
+      nh = nh * (1 - r)
     end
   end
 end)
@@ -430,9 +447,10 @@ local function recalculate(ctx)
   for i, c in ipairs(list) do
     local col = cols[c.id]
     local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
+    local nominal = { w = col.width * a.w, h = a.h }
     local focus = index_of(c.keys, col.focus_win) or 1
     local fn = INNER[col.inner] or INNER[cfg.default_inner]
-    fn(c.ts, box, focus)
+    fn(c.ts, box, focus, col, nominal)
   end
 
   schedule_tags(wk, cur.id)
