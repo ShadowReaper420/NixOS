@@ -26,6 +26,7 @@
       inputs.hyprland.follows = "hyprland";
     };
     import-tree.url = "github:denful/import-tree";
+    luciole.url = "github:noctalia-dev/luciole";
     nexusmods-app.url = "github:MattSturgeon/nma-nix";
     niri.url = "github:epireyn/niri-flake";
     niri-scratchpad-flake = {

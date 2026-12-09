@@ -55,7 +55,11 @@
         (scratchpad { key = "s"; desc = "Spotify"; run = "spotify"; })
         (scratchpad { key = "d"; desc = "Discord"; run = "discord"; })
         (scratchpad { key = "t"; desc = "Terminal"; run = "kitty"; name = "term"; })
-        (scratchpad { key = "k"; desc = "KeepassXC"; run = "Keepassxc"; name = "keepass"; })
+        (scratchpad { key = "k"; desc = "KeepassXC"; run = "KeePassXC"; name = "keepass"; })
+        (scratchpad { key = "q"; desc = "Quantframe"; run = "Quantframe"; name = "quantframe"; })
+        (scratchpad { key = "m"; desc = "Prism"; run = "prismlauncher"; name = "prism"; })
+        (scratchpad { key = "g"; desc = "Steam"; run = "steam"; name = "steam"; })
+        (scratchpad { key = "l"; desc = "Lutris"; run = "lutris"; name = "lutris"; })
 
       ];
 

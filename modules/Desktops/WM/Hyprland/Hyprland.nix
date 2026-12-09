@@ -102,26 +102,26 @@
 
 
         mime = {
-        enable = true;
-        addedAssociations = {
-          "inode/directory" = [
-            "org.kde.dolphin.desktop"
-            "thunar.desktop"
-          ];
-        };
-        defaultApplications = {
-          "inode/directory" = [
-            "org.kde.dolphin.desktop"
-            #"thunar.desktop"
-          ];
-          "text/html" = "floorp.desktop";
-          "x-scheme-handler/http" = "floorp.desktop";
-          "x-scheme-handler/https" = "floorp.desktop";
-          "x-scheme-handler/about" = "floorp.desktop";
-          "x-scheme-handler/unknown" = "floorp.desktop";
-        };
+          enable = true;
+          addedAssociations = {
+            "inode/directory" = [
+              "org.kde.dolphin.desktop"
+              "thunar.desktop"
+            ];
+          };
+          defaultApplications = {
+            "inode/directory" = [
+              "org.kde.dolphin.desktop"
+              #"thunar.desktop"
+            ];
+            "text/html" = "floorp.desktop";
+            "x-scheme-handler/http" = "floorp.desktop";
+            "x-scheme-handler/https" = "floorp.desktop";
+            "x-scheme-handler/about" = "floorp.desktop";
+            "x-scheme-handler/unknown" = "floorp.desktop";
+          };
 
-      };
+        };
       };
 
       environment.sessionVariables = {
@@ -331,11 +331,15 @@
             (bind "SUPER + Q"          "hl.dsp.window.close()")
             (bind "SUPER + P"          ''hl.dsp.exec_cmd("hyprshot -m region --clipboard-only")'' )
             (bind "SUPER + SHIFT+ P"   ''hl.dsp.exec_cmd("hypershot -m window --clipboard-only")'' )
-            
+
 
 
             #global keybinds
-            (bind "ALT+T" ''hl.dsp.global ( "discord:discord-push-to-talk")'') 
+            (bindWith "T" ''hl.dsp.global("discord:discord-push-to-talk")'' { non_consuming = true; })
+            (bindWith "Control_L" ''hl.dsp.global("discord:discord-push-to-talk")'' { non_consuming = true; })
+            #(bindWith "mouse:276" ''hl.dsp.send_key_state({ mods = "ALT", key = "T", state = "down", window = "class:^(discord)$" })'' { non_consuming = true; })
+            #(bindWith "mouse:276" ''hl.dsp.send_key_state({ mods = "ALT", key = "T", state = "up",   window = "class:^(discord)$" })'' { non_consuming = true; release = true; })
+
 
             (bind "SUPER + S" ''hl.dsp.exec_cmd("Scratchpad_Menu")'')
             (bind "SUPER + SHIFT + S"  ''hl.dsp.window.move({ workspace = "special:stash" })'')
@@ -409,10 +413,30 @@
               match.class = "^scratch-term$";
               workspace = "special:term silent";
             }
+            # {
+            #   name = "keepassxc-scratchpad";
+            #   match.class = "(?i)^(org\\.keepassxc\\.)?keepassxc$";
+            #   workspace = "special:keepassxc silent";
+            # }
             {
-              name = "keepassxc-scratchpad";
-              match.class = "(?i)^keepassxc$";
-              workspace = "special:keepassxc silent";
+              name = "quantframe-scratchpad";
+              match.class = "(?i)^(.*\\.)?quantframe$";
+              workspace = "special:quantframe silent";
+            }
+            {
+              name = "prism-scratchpad";
+              match.class = "(?i)^(org\\.prismlauncher\\.)?prismlauncher$";
+              workspace = "special:prism silent";
+            }
+            {
+              name = "steam-scratchpad";
+              match.class = "(?i)^steam$";
+              workspace = "special:steam silent";
+            }
+            {
+              name = " lutris-scratchpad";
+              match.class = "(?i)^(net\\.lutris\\.)?lutris$";
+              workspace = "special:lutris silent";
             }
             {
               name = "wine-float";
@@ -424,21 +448,26 @@
               match.class =  "^Emacs$";
               opacity = "0.8";
             }
-            {
-              name = "keepassXC";
-              match.class = "^KeePassXC";
-              no_screen_share = true;
-            }
+             {
+               name = "keepassXC";
+               match.class = "(?i)^(org\\.keepassxc\\.)?keepassxc$";
+               no_screen_share = true;
+             }
             {
               name = "Dolphin";
-              match.class = "dolphin";
+              match.class = "(?i)^(org\\.kde\\.)?dolphin$";
               opacity = "0.8";
               no_screen_share = true;
             }
             {
               name = "Gwenview";
-              match.class = "Gwenview";
+              match.class = "(?i)^(org\\.kde\\.)?gwenview$";
               no_screen_share = true;
+            }
+            {
+              name = "kitty";
+              match.class = "^kitty$";
+              opacity = "0.8";
             }
           ];
         };

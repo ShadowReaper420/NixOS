@@ -58,6 +58,7 @@
         planify
         winboat
         ollama
+        gocryptfs
 
       ]
       ++

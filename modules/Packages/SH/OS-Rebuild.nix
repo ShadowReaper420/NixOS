@@ -9,7 +9,9 @@
 
         os-rebuild = pkgs.writeShellApplication {
           name = "os-rebuild";
-          runtimeInputs = [ pkgs.git pkgs.nix pkgs.nixos-rebuild ];
+          # nh drives nixos-rebuild and shows nix-output-monitor's live build tree,
+          # then a diff of what changed between generations.
+          runtimeInputs = [ pkgs.git pkgs.nix pkgs.nh pkgs.nix-output-monitor ];
           text = ''
             FLAKE_PATH="''${OS_REBUILD_FLAKE_PATH:-${cfg.flakePath}}"
             HOST="${cfg.host}"
@@ -51,17 +53,20 @@
 
             track
             echo ">> Regenerating flake.nix (write-flake)"
+            # Build write-flake with the nom animation first, then run it (already cached).
+            nix build .#write-flake --no-link --log-format internal-json -v |& nom --json
             nix run .#write-flake
             track
 
             case "$MODE" in
               build)
                 echo ">> Building nixosConfigurations.$HOST"
-                nixos-rebuild build --flake ".#$HOST"
+                nh os build --hostname "$HOST" .
                 ;;
               switch)
                 echo ">> Switching to nixosConfigurations.$HOST"
-                sudo nixos-rebuild switch --flake ".#$HOST"
+                # nh asks for sudo itself, only for the activation step.
+                nh os switch --hostname "$HOST" .
                 ;;
             esac
 
