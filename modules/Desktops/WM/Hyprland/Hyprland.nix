@@ -496,6 +496,11 @@
               no_screen_share = true;
             }
             {
+              name = "Luciole";
+              match.class = "^dev\\.noctalia\\.luciole(-chooser)?$";
+              opacity = "0.8";
+            }
+            {
               name = "Gwenview";
               match.class = "(?i)^(org\\.kde\\.)?gwenview$";
               no_screen_share = true;
