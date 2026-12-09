@@ -1,0 +1,539 @@
+-- columns: a scrolling layout where every column has its own inner layout.
+--
+-- Use it with `general.layout = "lua:columns"`. Windows sit in columns on an
+-- endless horizontal tape, like the built-in scrolling layout, but each column
+-- arranges its own windows with an inner layout (only dwindle for now; see
+-- INNER below to add more).
+--
+-- Focus a column by focusing any window in it. A column can be locked: new
+-- windows then open in it, and focus/move keys stay inside it.
+--
+-- The focused column and the locked column are shown with border colours:
+-- their windows get the tags below, and window rules in the Nix config colour
+-- tagged windows.
+--
+-- Layout messages (send with hl.dsp.layout("..."))
+--   focus l|r|u|d      l/r: neighbouring column, u/d: window in this column
+--                      (locked column: all four cycle inside it)
+--   move  l|r|u|d      l/r: into the neighbouring column (a new one at the
+--                      ends), u/d: reorder in this column
+--                      (locked column: all four reorder inside it)
+--   swapcol l|r        swap this column with its neighbour
+--   expel              put the active window in a new column to the right
+--   colresize <f>|+conf|-conf   set column width, or step through presets
+--   lock               lock / unlock the focused column
+--   inner next|prev|<name>     change this column's inner layout
+--
+-- Lua 5.1 compatible.
+
+local cfg = {
+  col_width    = 0.5,                -- width of a new column (fraction of the screen)
+  presets      = { 0.5, 0.667, 1.0 }, -- widths for colresize +conf / -conf
+  follow_focus = true,               -- scroll to keep the focused column on screen
+  default_inner = "dwindle",
+  dwindle_ratio = 0.5,
+  tag_focus    = "col_focus",        -- tag on windows in the focused column
+  tag_locked   = "col_locked",       -- tag on windows in the locked column
+}
+
+---------------------------------------------------------------------------
+-- Inner layouts. Each one places the targets `ts` inside `box`.
+-- `focus` is the index (in ts) of the column's focused window.
+-- To add one: register_inner("name", function(ts, box, focus) ... end)
+---------------------------------------------------------------------------
+
+local INNER, INNER_ORDER = {}, {}
+
+local function register_inner(name, fn)
+  if not INNER[name] then INNER_ORDER[#INNER_ORDER + 1] = name end
+  INNER[name] = fn
+end
+
+-- Each window takes `dwindle_ratio` of the remaining box, splitting along the
+-- longer side, like Hyprland's dwindle layout.
+register_inner("dwindle", function(ts, box)
+  local b = { x = box.x, y = box.y, w = box.w, h = box.h }
+  local r = cfg.dwindle_ratio
+  for i, t in ipairs(ts) do
+    if i == #ts then
+      t:place(b)
+    elseif b.w >= b.h then
+      local w1 = b.w * r
+      t:place({ x = b.x, y = b.y, w = w1, h = b.h })
+      b = { x = b.x + w1, y = b.y, w = b.w - w1, h = b.h }
+    else
+      local h1 = b.h * r
+      t:place({ x = b.x, y = b.y, w = b.w, h = h1 })
+      b = { x = b.x, y = b.y + h1, w = b.w, h = b.h - h1 }
+    end
+  end
+end)
+
+---------------------------------------------------------------------------
+-- State
+--
+-- Windows are tracked by stable id. A target can be a group (tabs); all of its
+-- members map to the same column, and the column's window order uses the
+-- first member it already knows.
+---------------------------------------------------------------------------
+
+local win_col = {}  -- stable id -> column id
+local cols    = {}  -- column id -> { ws, pos, width, inner, wins = {ids}, seen, focus_win }
+local locked  = {}  -- workspace key -> locked column id
+local views   = {}  -- workspace key -> { vx, fcol, fleft, fwidth }
+local next_id, tick = 1, 0
+
+local function field(obj, name)
+  if obj == nil then return nil end
+  local ok, v = pcall(function() return obj[name] end)
+  if ok then return v end
+  return nil
+end
+
+local function notify(text)
+  if hl.notification and hl.notification.create then
+    pcall(hl.notification.create, { text = text, timeout = 1500 })
+  end
+end
+
+-- Run fn on the next loop iteration, outside any layout callback, so a
+-- dispatch from here can't re-enter the layout while it is running.
+local function later(fn)
+  if hl.timer then
+    hl.timer(fn, { timeout = 1, type = "oneshot" })
+  else
+    fn()
+  end
+end
+
+-- Stable ids behind a target window: the window and every member of its group.
+local function ids_of(w)
+  local ids, seen = {}, {}
+  local function add(x)
+    local id = field(x, "stable_id")
+    if id and not seen[id] then seen[id] = true; ids[#ids + 1] = id end
+  end
+  if not w then return ids end
+  add(w)
+  local g = field(w, "group")
+  local m = g and field(g, "members")
+  if m ~= nil then
+    if field(m, "stable_id") then add(m)
+    elseif type(m) == "table" then for _, mw in ipairs(m) do add(mw) end end
+  end
+  return ids
+end
+
+local function index_of(list, v)
+  for i, x in ipairs(list) do if x == v then return i end end
+  return nil
+end
+
+local function ws_key(ctx)
+  for _, t in ipairs(ctx.targets) do
+    local ws = field(t.window, "workspace")
+    local id = ws and field(ws, "id")
+    if id ~= nil then return tostring(id) end
+  end
+  return "?"
+end
+
+local function new_col(wk, pos)
+  local id = next_id
+  next_id = next_id + 1
+  cols[id] = { ws = wk, pos = pos, width = cfg.col_width, inner = cfg.default_inner,
+               wins = {}, seen = 0 }
+  return id
+end
+
+local function touch(cid, wid)
+  tick = tick + 1
+  cols[cid].seen = tick
+  if wid then cols[cid].focus_win = wid end
+end
+
+local function active_id()
+  return field(hl.get_active_window(), "stable_id")
+end
+
+---------------------------------------------------------------------------
+-- Build: sort this workspace's targets into columns.
+-- Returns a list of { id, ts = {targets in order}, keys = {stable id per target} }
+-- sorted left to right, and the index of the focused column in it.
+---------------------------------------------------------------------------
+
+local function sorted_cols(wk)
+  local list = {}
+  for cid, c in pairs(cols) do
+    if c.ws == wk then list[#list + 1] = cid end
+  end
+  table.sort(list, function(a, b) return cols[a].pos < cols[b].pos end)
+  return list
+end
+
+local function focused_index(list)
+  local best, bi = nil, 1
+  for i, cid in ipairs(list) do
+    local s = cols[cid].seen
+    if not best or s > best then best, bi = s, i end
+  end
+  return bi
+end
+
+local function build(ctx)
+  local wk = ws_key(ctx)
+  local aid = active_id()
+  local per = {}          -- column id -> { {t, key} ... }
+  local fresh = {}        -- targets without a column on this workspace
+  local alive = {}        -- stable ids present now
+
+  for _, t in ipairs(ctx.targets) do
+    local ids = ids_of(t.window)
+    for _, id in ipairs(ids) do alive[id] = true end
+    local cid, key
+    for _, id in ipairs(ids) do
+      local c = win_col[id] and cols[win_col[id]]
+      if c and c.ws == wk then cid = win_col[id]; break end
+    end
+    if cid then
+      for _, id in ipairs(ids) do
+        win_col[id] = cid                         -- keep tabs together
+        if not key and index_of(cols[cid].wins, id) then key = id end
+      end
+      key = key or ids[1]
+      if key and not index_of(cols[cid].wins, key) then
+        table.insert(cols[cid].wins, key)
+      end
+      per[cid] = per[cid] or {}
+      table.insert(per[cid], { t = t, key = key })
+    else
+      fresh[#fresh + 1] = { t = t, ids = ids }
+    end
+  end
+
+  -- New windows: into the locked column, else a new column after the focused one.
+  for _, f in ipairs(fresh) do
+    local list = sorted_cols(wk)
+    local cid = locked[wk]
+    if not (cid and cols[cid]) then
+      local pos = 1
+      if #list > 0 then
+        local fi = focused_index(list)
+        local after = cols[list[fi]].pos
+        local nxt = list[fi + 1] and cols[list[fi + 1]].pos
+        pos = nxt and (after + nxt) / 2 or after + 1
+      end
+      cid = new_col(wk, pos)
+    end
+    local c = cols[cid]
+    local key = f.ids[1] or ("anon" .. tostring(f.t.index))
+    -- insert after the column's focused window
+    local at = c.focus_win and index_of(c.wins, c.focus_win)
+    table.insert(c.wins, at and at + 1 or #c.wins + 1, key)
+    for _, id in ipairs(f.ids) do win_col[id] = cid end
+    per[cid] = per[cid] or {}
+    table.insert(per[cid], { t = f.t, key = key })
+    touch(cid, key)
+  end
+
+  -- Drop windows that left, and columns that became empty.
+  local present = {}
+  for _, entries in pairs(per) do
+    for _, e in ipairs(entries) do present[e.key] = true end
+  end
+  for wid, cid in pairs(win_col) do
+    if not cols[cid] or (cols[cid].ws == wk and not alive[wid]) then win_col[wid] = nil end
+  end
+  for cid, c in pairs(cols) do
+    if c.ws == wk then
+      local keep = {}
+      for _, id in ipairs(c.wins) do
+        if present[id] then keep[#keep + 1] = id end
+      end
+      c.wins = keep
+      if #keep == 0 or not per[cid] then
+        cols[cid] = nil
+        if locked[wk] == cid then locked[wk] = nil end
+      elseif c.focus_win and not index_of(keep, c.focus_win) then
+        c.focus_win = keep[1]
+      end
+    end
+  end
+
+  -- The active window's column is the focused one.
+  if aid and win_col[aid] and cols[win_col[aid]] and cols[win_col[aid]].ws == wk then
+    local cid = win_col[aid]
+    local key = index_of(cols[cid].wins, aid) and aid or cols[cid].focus_win
+    if cols[cid].seen ~= tick or cols[cid].focus_win ~= key then touch(cid, key) end -- only bump when it changed
+  end
+
+  local list, order = {}, {}
+  for _, cid in ipairs(sorted_cols(wk)) do
+    local c = cols[cid]
+    local entries = per[cid] or {}
+    table.sort(entries, function(a, b)
+      return (index_of(c.wins, a.key) or 1e9) < (index_of(c.wins, b.key) or 1e9)
+    end)
+    local ts, keys = {}, {}
+    for i, e in ipairs(entries) do ts[i] = e.t; keys[i] = e.key end
+    list[#list + 1] = { id = cid, ts = ts, keys = keys }
+    order[#order + 1] = cid
+  end
+  return wk, list, (#list > 0) and focused_index(order) or nil
+end
+
+---------------------------------------------------------------------------
+-- Border tags (applied from a timer, outside the layout callback)
+---------------------------------------------------------------------------
+
+local applied = {}   -- stable id -> { focus = bool, locked = bool }
+local wanted  = {}   -- workspace key -> { [stable id] = { focus, locked } }
+local pending = false
+
+local function flush_tags()
+  pending = false
+  local want = {}
+  for _, m in pairs(wanted) do
+    for id, s in pairs(m) do want[id] = s end
+  end
+  local function set(id, tag, on)
+    pcall(hl.dispatch, hl.dsp.window.tag({ tag = (on and "+" or "-") .. tag,
+                                            window = "stableid:" .. id }))
+  end
+  for id, s in pairs(want) do
+    local a = applied[id] or {}
+    if a.focus ~= s.focus then set(id, cfg.tag_focus, s.focus) end
+    if a.locked ~= s.locked then set(id, cfg.tag_locked, s.locked) end
+    applied[id] = { focus = s.focus, locked = s.locked }
+  end
+  for id, a in pairs(applied) do
+    if not want[id] then
+      if a.focus then set(id, cfg.tag_focus, false) end
+      if a.locked then set(id, cfg.tag_locked, false) end
+      applied[id] = nil
+    end
+  end
+end
+
+local function schedule_tags(wk, focused_col)
+  local m = {}
+  for wid, cid in pairs(win_col) do
+    if cols[cid] and cols[cid].ws == wk then
+      m[wid] = { focus = (cid == focused_col), locked = (cid == locked[wk]) }
+    end
+  end
+  wanted[wk] = m
+  if not pending then
+    pending = true
+    later(flush_tags)
+  end
+end
+
+---------------------------------------------------------------------------
+-- Geometry and scrolling
+---------------------------------------------------------------------------
+
+local function geometry(list, aw)
+  local total = 0
+  for _, c in ipairs(list) do total = total + cols[c.id].width * aw end
+  local scale = (total > 0 and total < aw) and aw / total or 1   -- fill spare room
+  local left, width, x = {}, {}, 0
+  for i, c in ipairs(list) do
+    left[i] = x
+    width[i] = cols[c.id].width * aw * scale
+    x = x + width[i]
+  end
+  return left, width, x
+end
+
+local function clamp(vx, content, aw)
+  return math.max(0, math.min(vx, math.max(0, content - aw)))
+end
+
+-- Scroll as little as possible to show the column at (left, width).
+local function into_view(vx, left, width, aw)
+  if width >= aw or left < vx then return left end
+  if left + width > vx + aw then return left + width - aw end
+  return vx
+end
+
+local function recalculate(ctx)
+  if #ctx.targets == 0 then return end
+  local wk, list, fi = build(ctx)
+  if #list == 0 then return end
+  local a = ctx.area
+  local left, width, content = geometry(list, a.w)
+
+  local st = views[wk]
+  if not st then st = { vx = 0 }; views[wk] = st end
+  local cur = list[fi]
+  local vx = st.vx
+  if cfg.follow_focus and (st.fcol ~= cur.id or st.fleft ~= left[fi] or st.fwidth ~= width[fi]) then
+    vx = into_view(vx, left[fi], width[fi], a.w)
+  end
+  st.fcol, st.fleft, st.fwidth = cur.id, left[fi], width[fi]
+  st.vx = clamp(vx, content, a.w)
+
+  for i, c in ipairs(list) do
+    local col = cols[c.id]
+    local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
+    local focus = index_of(c.keys, col.focus_win) or 1
+    local fn = INNER[col.inner] or INNER[cfg.default_inner]
+    fn(c.ts, box, focus)
+  end
+
+  schedule_tags(wk, cur.id)
+end
+
+---------------------------------------------------------------------------
+-- Layout messages
+---------------------------------------------------------------------------
+
+local function focus_window(id)
+  if id then
+    later(function() pcall(hl.dispatch, hl.dsp.focus({ window = "stableid:" .. id })) end)
+  end
+end
+
+local function layout_msg(ctx, msg)
+  local wk, list, fi = build(ctx)
+  if #list == 0 then return true end
+  local cur = list[fi]
+  local col = cols[cur.id]
+  local aid = active_id()
+  local pos_in = index_of(col.wins, aid) or index_of(col.wins, col.focus_win) or 1
+  local is_locked = locked[wk] == cur.id
+  local cmd, arg = msg:match("^(%S+)%s*(.*)$")
+  if not cmd then return "columns: empty layout message" end
+
+  -- step inside the focused column (wraps around)
+  local function step_in_col(d)
+    local n = #col.wins
+    if n < 2 then return nil end
+    return (pos_in - 1 + d) % n + 1
+  end
+
+  if cmd == "refresh" then
+    return true
+
+  elseif cmd == "focus" then
+    local d = (arg == "l" or arg == "u") and -1 or 1
+    if is_locked or arg == "u" or arg == "d" then
+      local j = step_in_col(d)
+      if j then touch(cur.id, col.wins[j]); focus_window(col.wins[j]) end
+    else
+      local nb = list[fi + d]
+      if nb then
+        local c = cols[nb.id]
+        local id = c.focus_win or c.wins[1]
+        touch(nb.id, id)
+        focus_window(id)
+      end
+    end
+    return true
+
+  elseif cmd == "move" then
+    if not aid or win_col[aid] ~= cur.id then return true end
+    local d = (arg == "l" or arg == "u") and -1 or 1
+    local key = col.wins[pos_in]
+    if is_locked or arg == "u" or arg == "d" then
+      local j = step_in_col(d)
+      if j then col.wins[pos_in], col.wins[j] = col.wins[j], col.wins[pos_in] end
+      return true
+    end
+    -- into the neighbouring column, or a new column past the end
+    local target
+    local nb = list[fi + d]
+    if nb then
+      target = nb.id
+    elseif #col.wins > 1 then
+      target = new_col(wk, col.pos + d)
+    else
+      return true  -- already alone at the edge
+    end
+    table.remove(col.wins, pos_in)
+    table.insert(cols[target].wins, key)
+    for _, id in ipairs(ids_of(hl.get_active_window())) do win_col[id] = target end
+    touch(target, key)
+    return true
+
+  elseif cmd == "expel" or cmd == "promote" then
+    if not aid or #col.wins < 2 then return true end
+    local key = col.wins[pos_in]
+    local nxt = list[fi + 1] and cols[list[fi + 1].id].pos
+    local cid = new_col(wk, nxt and (col.pos + nxt) / 2 or col.pos + 1)
+    table.remove(col.wins, pos_in)
+    table.insert(cols[cid].wins, key)
+    for _, id in ipairs(ids_of(hl.get_active_window())) do win_col[id] = cid end
+    touch(cid, key)
+    return true
+
+  elseif cmd == "swapcol" then
+    local nb = list[fi + ((arg == "l") and -1 or 1)]
+    if nb then col.pos, cols[nb.id].pos = cols[nb.id].pos, col.pos end
+    return true
+
+  elseif cmd == "colresize" then
+    if arg == "+conf" or arg == "-conf" then
+      local step = (arg == "+conf") and 1 or -1
+      local idx = 0
+      for i, w in ipairs(cfg.presets) do
+        if math.abs(w - col.width) < 0.01 then idx = i end
+      end
+      if idx == 0 then idx = (step == 1) and 1 or #cfg.presets
+      else idx = (idx - 1 + step) % #cfg.presets + 1 end
+      col.width = cfg.presets[idx]
+    else
+      local n = tonumber(arg)
+      if not n then return "columns: colresize expects a number, +conf or -conf" end
+      local first = arg:sub(1, 1)
+      col.width = (first == "+" or first == "-") and col.width + n or n
+    end
+    col.width = math.max(0.1, math.min(1, col.width))
+    return true
+
+  elseif cmd == "lock" then
+    if is_locked then
+      locked[wk] = nil
+      notify("Column unlocked")
+    else
+      locked[wk] = cur.id
+      notify("Column locked")
+    end
+    return true
+
+  elseif cmd == "unlock" then
+    locked[wk] = nil
+    return true
+
+  elseif cmd == "inner" then
+    if arg == "next" or arg == "prev" then
+      local i = index_of(INNER_ORDER, col.inner) or 1
+      i = (i - 1 + ((arg == "next") and 1 or -1)) % #INNER_ORDER + 1
+      col.inner = INNER_ORDER[i]
+    elseif INNER[arg] then
+      col.inner = arg
+    else
+      return "columns: unknown inner layout '" .. tostring(arg) .. "'"
+    end
+    notify("Column layout: " .. col.inner)
+    return true
+  end
+
+  return "columns: unknown layout message '" .. msg .. "'"
+end
+
+hl.layout.register("columns", { recalculate = recalculate, layout_msg = layout_msg })
+
+-- Mouse clicks and other focus changes: re-run the layout so the focused
+-- column (and its border colour) follows.
+local refresh_pending = false
+hl.on("window.active", function(w)
+  local ws = field(w, "workspace")
+  if refresh_pending or field(ws, "tiled_layout") ~= "lua:columns" then return end
+  refresh_pending = true
+  later(function()
+    refresh_pending = false
+    pcall(hl.dispatch, hl.dsp.layout("refresh"))
+  end)
+end)
