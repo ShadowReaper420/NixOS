@@ -4,6 +4,7 @@
 (load! "snippets/templates")
 (load! "lsp/nixd")
 (load! "Utils/ellama")
+(load! "Utils/ripgrep-posframe")
 (load! "snippets/lazygit")
 
 ;; Some functionality uses this to identify you, e.g. GPG configuration, email
