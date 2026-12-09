@@ -147,6 +147,8 @@
     let
       lua = lib.generators.mkLuaInline;
 
+      hyprctl = "${inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland}/bin/hyprctl";
+
       bind     = key: action: { _args = [ key (lua action) ]; };
       bindWith = key: action: opts: { _args = [ key (lua action) opts ]; };
 
@@ -166,7 +168,16 @@
     in
     {
 
-
+      xdg.configFile."hypr/hyprland.lua".onChange = ''
+        (
+          XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+          if [[ -d "$XDG_RUNTIME_DIR/hypr" ]]; then
+            for i in $(${hyprctl} instances -j | ${pkgs.jq}/bin/jq -r '.[].instance'); do
+              ${hyprctl} -i "$i" reload config-only
+            done
+          fi
+        )
+      '';
 
       wayland.windowManager.hyprland = {
         enable = true;
@@ -245,6 +256,7 @@
             };
 
             misc = {
+              disable_autoreload = true;
               force_default_wallpaper = -1;
               disable_hyprland_logo = false;
               enable_anr_dialog = false;
