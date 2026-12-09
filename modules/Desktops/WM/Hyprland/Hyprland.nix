@@ -149,6 +149,17 @@
 
       hyprctl = "${inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland}/bin/hyprctl";
 
+      reloadHyprland = ''
+        (
+          XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+          if [[ -d "$XDG_RUNTIME_DIR/hypr" ]]; then
+            for i in $(${hyprctl} instances -j | ${pkgs.jq}/bin/jq -r '.[].instance'); do
+              ${hyprctl} -i "$i" reload config-only
+            done
+          fi
+        )
+      '';
+
       bind     = key: action: { _args = [ key (lua action) ]; };
       bindWith = key: action: opts: { _args = [ key (lua action) opts ]; };
 
@@ -168,16 +179,10 @@
     in
     {
 
-      xdg.configFile."hypr/hyprland.lua".onChange = ''
-        (
-          XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-          if [[ -d "$XDG_RUNTIME_DIR/hypr" ]]; then
-            for i in $(${hyprctl} instances -j | ${pkgs.jq}/bin/jq -r '.[].instance'); do
-              ${hyprctl} -i "$i" reload config-only
-            done
-          fi
-        )
-      '';
+      xdg.configFile = lib.genAttrs
+        ([ "hypr/hyprland.lua" ]
+          ++ map (name: "hypr/${name}.lua") (builtins.attrNames config.wayland.windowManager.hyprland.extraLuaFiles))
+        (_: { onChange = reloadHyprland; });
 
       wayland.windowManager.hyprland = {
         enable = true;
