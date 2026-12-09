@@ -16,9 +16,10 @@
             FLAKE_PATH="''${OS_REBUILD_FLAKE_PATH:-${cfg.flakePath}}"
             HOST="${cfg.host}"
             MODE=""
+            UPDATE=0
 
             usage() {
-              echo "Usage: os-rebuild (--build | --switch) [--host NAME] [--path DIR]" >&2
+              echo "Usage: os-rebuild (--build | --switch | --boot) [--update] [--host NAME] [--path DIR]" >&2
               exit 1
             }
 
@@ -26,6 +27,8 @@
               case "$1" in
                 --build)  MODE="build" ;;
                 --switch) MODE="switch" ;;
+                --boot)   MODE="boot" ;;
+                --update) UPDATE=1 ;;
                 --host)   [[ $# -ge 2 ]] || usage; HOST="$2"; shift ;;
                 --path)   [[ $# -ge 2 ]] || usage; FLAKE_PATH="$2"; shift ;;
                 *)        echo "Unknown argument: $1" >&2; usage ;;
@@ -42,6 +45,11 @@
             fi
 
             cd "$FLAKE_PATH"
+
+            if [[ "$UPDATE" -eq 1 ]]; then
+              echo ">> Updating flake inputs (nix flake update)"
+              nix flake update
+            fi
 
             # Flakes only see git-tracked files; mark new files as intent-to-add
             # so they are visible without staging their contents.
@@ -67,6 +75,10 @@
                 echo ">> Switching to nixosConfigurations.$HOST"
                 # nh asks for sudo itself, only for the activation step.
                 nh os switch --hostname "$HOST" .
+                ;;
+              boot)
+                echo ">> Making nixosConfigurations.$HOST the boot default"
+                nh os boot --hostname "$HOST" .
                 ;;
             esac
 
