@@ -12,12 +12,17 @@
 -- their windows get the tags below, and window rules in the Nix config colour
 -- tagged windows.
 --
+-- Every window also carries a colid_<n> tag naming its column. Hyprland keeps
+-- tags across config reloads, so after a reload the columns (and the lock) are
+-- rebuilt from them instead of every window getting its own column.
+--
 -- Layout messages (send with hl.dsp.layout("..."))
 --   focus l|r|u|d      l/r: neighbouring column, u/d: window in this column
 --                      (locked column: all four cycle inside it)
---   move  l|r|u|d      l/r: into the neighbouring column (a new one at the
---                      ends), u/d: reorder in this column
+--   move  l|r|u|d      l/r: move the whole column, u/d: reorder in this column
 --                      (locked column: all four reorder inside it)
+--   movewin l|r        move the active window into the neighbouring column
+--                      (a new one at the ends)
 --   swapcol l|r        swap this column with its neighbour
 --   expel              put the active window in a new column to the right
 --   colresize <f>|+conf|-conf   set column width, or step through presets
@@ -34,12 +39,16 @@ local cfg = {
   dwindle_ratio = 0.5,
   tag_focus    = "col_focus",        -- tag on windows in the focused column
   tag_locked   = "col_locked",       -- tag on windows in the locked column
+  tag_col      = "colid_",           -- prefix of the per-window column tag
 }
 
 ---------------------------------------------------------------------------
 -- Inner layouts. Each one places the targets `ts` inside `box`.
--- `focus` is the index (in ts) of the column's focused window.
--- To add one: register_inner("name", function(ts, box, focus) ... end)
+-- `focus` is the index (in ts) of the column's focused window, `col` is the
+-- column's state table (for anything the layout wants to remember), and
+-- `nominal` is the column's box at its configured width, before it is
+-- stretched to fill spare room.
+-- To add one: register_inner("name", function(ts, box, focus, col, nominal) ... end)
 ---------------------------------------------------------------------------
 
 local INNER, INNER_ORDER = {}, {}
@@ -50,21 +59,35 @@ local function register_inner(name, fn)
 end
 
 -- Each window takes `dwindle_ratio` of the remaining box, splitting along the
--- longer side, like Hyprland's dwindle layout.
-register_inner("dwindle", function(ts, box)
+-- longer side, like Hyprland's dwindle layout. Like dwindle:preserve_split,
+-- each split's direction is decided once (from the column's configured width,
+-- not its stretched width) and then kept, so opening or closing other columns
+-- doesn't rearrange the windows inside this one.
+register_inner("dwindle", function(ts, box, _, col, nominal)
+  col.splits = col.splits or {}
   local b = { x = box.x, y = box.y, w = box.w, h = box.h }
+  local nw, nh = nominal.w, nominal.h
   local r = cfg.dwindle_ratio
   for i, t in ipairs(ts) do
     if i == #ts then
       t:place(b)
-    elseif b.w >= b.h then
+      return
+    end
+    local side = col.splits[i]
+    if side == nil then
+      side = nw >= nh
+      col.splits[i] = side
+    end
+    if side then
       local w1 = b.w * r
       t:place({ x = b.x, y = b.y, w = w1, h = b.h })
       b = { x = b.x + w1, y = b.y, w = b.w - w1, h = b.h }
+      nw = nw * (1 - r)
     else
       local h1 = b.h * r
       t:place({ x = b.x, y = b.y, w = b.w, h = h1 })
       b = { x = b.x, y = b.y + h1, w = b.w, h = b.h - h1 }
+      nh = nh * (1 - r)
     end
   end
 end)
@@ -156,6 +179,38 @@ local function active_id()
   return field(hl.get_active_window(), "stable_id")
 end
 
+-- Static tags on a window, as a set (dynamic tags end in "*" and are skipped).
+local function tags_of(w)
+  local set = {}
+  local t = field(w, "tags")
+  if type(t) == "table" then
+    for _, v in ipairs(t) do set[tostring(v)] = true end
+  elseif type(t) == "string" then
+    for v in t:gmatch("[^%s,]+") do set[v] = true end
+  end
+  return set
+end
+
+-- The column id stored in a window's colid_<n> tag, if any.
+local function tagged_col(tags)
+  for tag in pairs(tags) do
+    local n = tag:match("^" .. cfg.tag_col .. "(%d+)$")
+    if n then return tonumber(n) end
+  end
+  return nil
+end
+
+local applied = {}   -- stable id -> { focus, locked, col } tags currently set
+
+-- First time this Lua session sees a window: remember which of our tags it
+-- already has (e.g. from before a config reload).
+local function note_tags(id, tags)
+  if applied[id] then return end
+  applied[id] = { focus = tags[cfg.tag_focus] or false,
+                  locked = tags[cfg.tag_locked] or false,
+                  col = tagged_col(tags) }
+end
+
 ---------------------------------------------------------------------------
 -- Build: sort this workspace's targets into columns.
 -- Returns a list of { id, ts = {targets in order}, keys = {stable id per target} }
@@ -189,7 +244,8 @@ local function build(ctx)
 
   for _, t in ipairs(ctx.targets) do
     local ids = ids_of(t.window)
-    for _, id in ipairs(ids) do alive[id] = true end
+    local tags = tags_of(t.window)
+    for _, id in ipairs(ids) do alive[id] = true; note_tags(id, tags) end
     local cid, key
     for _, id in ipairs(ids) do
       local c = win_col[id] and cols[win_col[id]]
@@ -207,14 +263,27 @@ local function build(ctx)
       per[cid] = per[cid] or {}
       table.insert(per[cid], { t = t, key = key })
     else
-      fresh[#fresh + 1] = { t = t, ids = ids }
+      fresh[#fresh + 1] = { t = t, ids = ids, tags = tags }
     end
   end
 
-  -- New windows: into the locked column, else a new column after the focused one.
+  -- New windows: back into the column their colid tag names (after a reload),
+  -- else into the locked column, else a new column after the focused one.
   for _, f in ipairs(fresh) do
     local list = sorted_cols(wk)
-    local cid = locked[wk]
+    local cid
+    local restore = tagged_col(f.tags)
+    if restore and (not cols[restore] or cols[restore].ws == wk) then
+      cid = restore
+      if not cols[cid] then
+        cols[cid] = { ws = wk, pos = 1000 + (f.t.index or 0), width = cfg.col_width,
+                      inner = cfg.default_inner, wins = {}, seen = 0 }
+        if cid >= next_id then next_id = cid + 1 end
+      end
+      if f.tags[cfg.tag_locked] and not locked[wk] then locked[wk] = cid end
+    else
+      cid = locked[wk]
+    end
     if not (cid and cols[cid]) then
       local pos = 1
       if #list > 0 then
@@ -286,8 +355,7 @@ end
 -- Border tags (applied from a timer, outside the layout callback)
 ---------------------------------------------------------------------------
 
-local applied = {}   -- stable id -> { focus = bool, locked = bool }
-local wanted  = {}   -- workspace key -> { [stable id] = { focus, locked } }
+local wanted  = {}   -- workspace key -> { [stable id] = { focus, locked, col } }
 local pending = false
 
 local function flush_tags()
@@ -304,13 +372,15 @@ local function flush_tags()
     local a = applied[id] or {}
     if a.focus ~= s.focus then set(id, cfg.tag_focus, s.focus) end
     if a.locked ~= s.locked then set(id, cfg.tag_locked, s.locked) end
-    applied[id] = { focus = s.focus, locked = s.locked }
+    if a.col ~= s.col then
+      if a.col then set(id, cfg.tag_col .. a.col, false) end
+      set(id, cfg.tag_col .. s.col, true)
+    end
+    applied[id] = { focus = s.focus, locked = s.locked, col = s.col }
   end
   for id, a in pairs(applied) do
-    if not want[id] then
-      if a.focus then set(id, cfg.tag_focus, false) end
-      if a.locked then set(id, cfg.tag_locked, false) end
-      applied[id] = nil
+    if not want[id] and not win_col[id] then
+      applied[id] = nil   -- window is gone; nothing to untag
     end
   end
 end
@@ -319,7 +389,7 @@ local function schedule_tags(wk, focused_col)
   local m = {}
   for wid, cid in pairs(win_col) do
     if cols[cid] and cols[cid].ws == wk then
-      m[wid] = { focus = (cid == focused_col), locked = (cid == locked[wk]) }
+      m[wid] = { focus = (cid == focused_col), locked = (cid == locked[wk]), col = cid }
     end
   end
   wanted[wk] = m
@@ -377,9 +447,10 @@ local function recalculate(ctx)
   for i, c in ipairs(list) do
     local col = cols[c.id]
     local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
+    local nominal = { w = col.width * a.w, h = a.h }
     local focus = index_of(c.keys, col.focus_win) or 1
     local fn = INNER[col.inner] or INNER[cfg.default_inner]
-    fn(c.ts, box, focus)
+    fn(c.ts, box, focus, col, nominal)
   end
 
   schedule_tags(wk, cur.id)
@@ -433,14 +504,22 @@ local function layout_msg(ctx, msg)
     return true
 
   elseif cmd == "move" then
-    if not aid or win_col[aid] ~= cur.id then return true end
     local d = (arg == "l" or arg == "u") and -1 or 1
-    local key = col.wins[pos_in]
     if is_locked or arg == "u" or arg == "d" then
+      if not aid or win_col[aid] ~= cur.id then return true end
       local j = step_in_col(d)
       if j then col.wins[pos_in], col.wins[j] = col.wins[j], col.wins[pos_in] end
       return true
     end
+    -- unlocked: move the whole column
+    local nb = list[fi + d]
+    if nb then col.pos, cols[nb.id].pos = cols[nb.id].pos, col.pos end
+    return true
+
+  elseif cmd == "movewin" then
+    if not aid or win_col[aid] ~= cur.id then return true end
+    local d = (arg == "l") and -1 or 1
+    local key = col.wins[pos_in]
     -- into the neighbouring column, or a new column past the end
     local target
     local nb = list[fi + d]
