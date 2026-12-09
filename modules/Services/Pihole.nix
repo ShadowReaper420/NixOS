@@ -34,6 +34,14 @@
         ports = [ "443s" ];
       };
 
+      # The NixOS module keeps pihole.toml read-only, so `pihole setpassword`
+      # can't save a password. FTL reads FTLCONF_<setting> environment
+      # variables instead; this file holds
+      #   FTLCONF_webserver_api_password=<password>
+      # and lives only on this machine (root-only), not in the repo.
+      # The "-" means Pi-hole still starts if the file doesn't exist.
+      systemd.services.pihole-ftl.serviceConfig.EnvironmentFile = "-/etc/pihole/web-password.env";
+
       networking.nameservers = [ "127.0.0.1" "::1" ];
       networking.networkmanager.dns = "none";
 
