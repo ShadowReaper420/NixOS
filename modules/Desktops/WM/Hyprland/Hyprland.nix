@@ -207,7 +207,7 @@
         Service = {
           ExecStart = lib.escapeShellArgs [
             "${columnFrames}/bin/hypr-column-frames"
-            "--width" "2"
+            "--width" "4"
             "--radius" "12"
             "--color-normal" "${c.base03}b0"
             "--color-focus" "${c.base0D}ff"
@@ -437,6 +437,11 @@
               name = "column-focused";
               match = { tag = "col_focus"; focus = false; };
               border_color = gradient "base0D" "base0C" "ee";
+            }
+            {
+              name = "column-framed";
+              match.tag = "col_framed";
+              border_size = 2;
             }
             {
               name = "column-center-background";

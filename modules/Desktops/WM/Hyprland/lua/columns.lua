@@ -54,6 +54,8 @@ local cfg = {
   tag_locked   = "col_locked",       -- tag on windows in the locked column
   tag_col      = "colid_",           -- prefix of the per-window column tag
   frames       = true,               -- export column frames for the overlay
+  tag_framed   = "col_framed",       -- windows in a framed column (a window rule
+                                     -- gives them thinner borders)
   frame_padding = 8,                 -- room inside each column for its frame, px
   frame_file   = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-columns.json",
   tag_bg       = "col_bg",           -- windows behind the main window in an
@@ -357,6 +359,7 @@ local function note_tags(id, tags)
   applied[id] = { focus = tags[cfg.tag_focus] or false,
                   locked = tags[cfg.tag_locked] or false,
                   bg = tags[cfg.tag_bg] or false,
+                  framed = tags[cfg.tag_framed] or false,
                   col = tagged_col(tags) }
 end
 
@@ -525,11 +528,12 @@ local function flush_tags()
     if a.focus ~= s.focus then set(id, cfg.tag_focus, s.focus) end
     if a.locked ~= s.locked then set(id, cfg.tag_locked, s.locked) end
     if a.bg ~= s.bg then set(id, cfg.tag_bg, s.bg) end
+    if a.framed ~= s.framed then set(id, cfg.tag_framed, s.framed) end
     if a.col ~= s.col then
       if a.col then set(id, cfg.tag_col .. a.col, false) end
       set(id, cfg.tag_col .. s.col, true)
     end
-    applied[id] = { focus = s.focus, locked = s.locked, bg = s.bg, col = s.col }
+    applied[id] = { focus = s.focus, locked = s.locked, bg = s.bg, framed = s.framed, col = s.col }
   end
   for id, a in pairs(applied) do
     if not want[id] and not win_col[id] then
@@ -544,7 +548,7 @@ local function schedule_tags(wk, focused_col)
     if cols[cid] and cols[cid].ws == wk then
       local bg = cols[cid].bg
       m[wid] = { focus = (cid == focused_col), locked = (cid == locked[wk]),
-                 bg = (bg ~= nil and bg[wid] == true), col = cid }
+                 bg = (bg ~= nil and bg[wid] == true), framed = cols[cid].framed == true, col = cid }
     end
   end
   wanted[wk] = m
@@ -681,7 +685,8 @@ local function recalculate(ctx)
   for i, c in ipairs(list) do
     local col = cols[c.id]
     local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
-    if cfg.frames and (#c.ts > 1 or c.id == locked[wk]) then
+    col.framed = cfg.frames and (#c.ts > 1 or c.id == locked[wk])
+    if col.framed then
       local half = cfg.frame_padding / 2
       frames[#frames + 1] = {
         x = box.x + half, y = box.y + half, w = box.w - 2 * half, h = box.h - 2 * half,

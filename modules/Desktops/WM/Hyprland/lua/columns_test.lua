@@ -322,6 +322,10 @@ check(not has("c1", "col_bg") and not has("c2", "col_bg") and not has("c3", "col
       "dwindle clears col_bg from every window")
 msg("lock")
 close("c3"); close("c2"); close("c1")
+local any_framed = false
+for id in pairs(tags) do if tags[id]["col_framed"] then any_framed = true end end
+check(not any_framed, "with frames off, no window is tagged col_framed")
+
 print("dwindle tree: new windows split the focused window")
 open("t1"); msg("lock"); open("t2")
 check(placed["t2"].x > placed["t1"].x and placed["t2"].y == placed["t1"].y,
@@ -376,11 +380,15 @@ check(count(txt) == 1, "only the column with two windows has a frame (" .. count
 check((txt or ""):match('"state":"normal"') ~= nil, "it isn't focused, so it's marked normal")
 check(placed["f1"].x >= 8 and placed["f1"].y >= 8, "windows in the framed column are inset by frame_padding")
 check(placed["f3"].y == 0 and math.abs(placed["f3"].h - 500) < 1, "the single-window column isn't padded")
+check(has("f1", "col_framed") and has("f2", "col_framed") and not has("f3", "col_framed"),
+      "windows in the framed column are tagged col_framed (thinner borders), the single window isn't")
 msg("lock")                                        -- lock f3's single-window column
 txt = read_frames()
 check(count(txt) == 2 and (txt or ""):match('"state":"locked"') ~= nil, "a locked single-window column gets a locked frame")
+check(has("f3", "col_framed"), "and its window is tagged col_framed")
 msg("lock")
 check(count(read_frames()) == 1, "unlocking it removes that frame again")
+check(not has("f3", "col_framed"), "and the col_framed tag")
 msg("focuscol l"); msg("lock")
 txt = read_frames()
 check((txt or ""):match('"state":"locked"') ~= nil, "locked column marked locked")
