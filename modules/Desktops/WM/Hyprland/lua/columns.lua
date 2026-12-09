@@ -32,6 +32,7 @@
 --                      that their width is kept as set.
 --   lock               lock / unlock the focused column
 --   inner next|prev|<name>     change this column's inner layout
+--                      (dwindle, center)
 --
 -- Lua 5.1 compatible.
 
@@ -41,6 +42,9 @@ local cfg = {
   follow_focus = true,               -- scroll to keep the focused column on screen
   default_inner = "dwindle",
   dwindle_ratio = 0.5,
+  center_margin = 60,                -- center layout: gap around the main window,
+                                     -- px, or { x, y }
+  center_offset = { 0, 0 },          -- center layout: shift of the main window, px
   tag_focus    = "col_focus",        -- tag on windows in the focused column
   tag_locked   = "col_locked",       -- tag on windows in the locked column
   tag_col      = "colid_",           -- prefix of the per-window column tag
@@ -48,18 +52,22 @@ local cfg = {
 
 ---------------------------------------------------------------------------
 -- Inner layouts. Each one places the targets `ts` inside `box`.
--- `focus` is the index (in ts) of the column's focused window, `col` is the
--- column's state table (for anything the layout wants to remember),
--- `nominal` is the column's box at its configured width, before it is
--- stretched to fill spare room, and `keys` are the stable ids of `ts`.
--- To add one: register_inner("name", function(ts, box, focus, col, nominal, keys) ... end)
+-- `focus` is the index (in ts) of the column's main window: the one last
+-- focused by keyboard, click or a new window (not by focus-follows-mouse).
+-- `col` is the column's state table (for anything the layout wants to
+-- remember), `nominal` is the column's box at its configured width, before it
+-- is stretched to fill spare room, and `keys` are the stable ids of `ts`.
+-- To add one: register_inner("name", function(ts, box, focus, col, nominal, keys) ... end, opts)
+--   opts.on_top: raise the main window above the column's other windows (for
+--                layouts where windows overlap)
 ---------------------------------------------------------------------------
 
-local INNER, INNER_ORDER = {}, {}
+local INNER, INNER_ORDER, INNER_OPTS = {}, {}, {}
 
-local function register_inner(name, fn)
+local function register_inner(name, fn, opts)
   if not INNER[name] then INNER_ORDER[#INNER_ORDER + 1] = name end
   INNER[name] = fn
+  INNER_OPTS[name] = opts or {}
 end
 
 -- Dwindle tree: a binary tree per column, like Hyprland's dwindle layout.
@@ -186,6 +194,37 @@ register_inner("dwindle", function(ts, box, _, col, nominal, keys)
   if col.tree then tree_place(col.tree, box, by) end
 end)
 
+-- Like pyprland's layout_center: the main window is big and centered (inset by
+-- center_margin, shifted by center_offset) on top, and the other windows are
+-- tiled with dwindle behind it. Focus another window in the column (keyboard
+-- or click) to bring it to the center.
+register_inner("center", function(ts, box, focus, col, nominal, keys)
+  if #ts == 1 then
+    ts[1]:place(box)
+    return
+  end
+  local bg, bgkeys = {}, {}
+  for i, t in ipairs(ts) do
+    if i ~= focus then
+      bg[#bg + 1] = t
+      bgkeys[#bgkeys + 1] = keys[i]
+    end
+  end
+  col.center_bg = col.center_bg or {}
+  col.hint = col.hint or {}
+  col.center_bg.hint = col.hint
+  INNER.dwindle(bg, box, 1, col.center_bg, nominal, bgkeys)
+
+  local m = cfg.center_margin
+  local mx, my = m, m
+  if type(m) == "table" then mx, my = m[1], m[2] end
+  mx = math.min(mx, box.w * 0.25)
+  my = math.min(my, box.h * 0.25)
+  local off = cfg.center_offset or { 0, 0 }
+  ts[focus]:place({ x = box.x + mx + off[1], y = box.y + my + off[2],
+                    w = box.w - 2 * mx, h = box.h - 2 * my })
+end, { on_top = true })
+
 ---------------------------------------------------------------------------
 -- State
 --
@@ -295,6 +334,7 @@ local function tagged_col(tags)
 end
 
 local applied = {}   -- stable id -> { focus, locked, col } tags currently set
+local last_ffm = false  -- was the latest focus change from focus-follows-mouse?
 
 -- First time this Lua session sees a window: remember which of our tags it
 -- already has (e.g. from before a config reload).
@@ -430,6 +470,7 @@ local function build(ctx)
     local cid = win_col[aid]
     local key = index_of(cols[cid].wins, aid) and aid or cols[cid].focus_win
     if cols[cid].seen ~= tick or cols[cid].focus_win ~= key then touch(cid, key) end -- only bump when it changed
+    if not last_ffm then cols[cid].main_win = key end
   end
 
   local list, order = {}, {}
@@ -551,9 +592,20 @@ local function recalculate(ctx)
     local col = cols[c.id]
     local box = { x = a.x + left[i] - st.vx, y = a.y, w = width[i], h = a.h }
     local nominal = { w = col.width * a.w, h = a.h }
-    local focus = index_of(c.keys, col.focus_win) or 1
-    local fn = INNER[col.inner] or INNER[cfg.default_inner]
-    fn(c.ts, box, focus, col, nominal, c.keys)
+    local focus = index_of(c.keys, col.main_win) or index_of(c.keys, col.focus_win) or 1
+    local name = INNER[col.inner] and col.inner or cfg.default_inner
+    INNER[name](c.ts, box, focus, col, nominal, c.keys)
+    if INNER_OPTS[name].on_top and #c.ts > 1 then
+      local id = c.keys[focus]
+      if id and (col.raised ~= id or col.raised_n ~= #c.ts) then
+        col.raised, col.raised_n = id, #c.ts
+        later(function()
+          pcall(hl.dispatch, hl.dsp.window.alter_zorder({ mode = "top", window = "stableid:" .. id }))
+        end)
+      end
+    else
+      col.raised = nil
+    end
   end
 
   schedule_tags(wk, cur.id)
@@ -624,6 +676,7 @@ local function layout_msg(ctx, msg)
       local j = step_in_col(d)
       if j then
         tree_swap(col, col.wins[pos_in], col.wins[j])
+        if col.center_bg then tree_swap(col.center_bg, col.wins[pos_in], col.wins[j]) end
         col.wins[pos_in], col.wins[j] = col.wins[j], col.wins[pos_in]
       end
       return true
@@ -727,7 +780,8 @@ hl.layout.register("columns", { recalculate = recalculate, layout_msg = layout_m
 -- Mouse clicks and other focus changes: re-run the layout so the focused
 -- column (and its border colour) follows.
 local refresh_pending = false
-hl.on("window.active", function(w)
+hl.on("window.active", function(w, reason)
+  last_ffm = (math.floor(tonumber(reason) or 0) % 2) == 1
   local ws = field(w, "workspace")
   if refresh_pending or field(ws, "tiled_layout") ~= "lua:columns" then return end
   refresh_pending = true
