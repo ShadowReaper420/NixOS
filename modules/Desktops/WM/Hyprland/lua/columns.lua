@@ -19,13 +19,17 @@
 -- Layout messages (send with hl.dsp.layout("..."))
 --   focus l|r|u|d      l/r: neighbouring column, u/d: window in this column
 --                      (locked column: all four cycle inside it)
+--   focuscol l|r       focus the neighbouring column even when locked; the
+--                      lock moves with you
 --   move  l|r|u|d      l/r: move the whole column, u/d: reorder in this column
 --                      (locked column: all four reorder inside it)
 --   movewin l|r        move the active window into the neighbouring column
 --                      (a new one at the ends)
 --   swapcol l|r        swap this column with its neighbour
 --   expel              put the active window in a new column to the right
---   colresize <f>|+conf|-conf   set column width, or step through presets
+--   colresize <f>|+conf|-conf   set column width, or step through presets.
+--                      Columns stretch to fill spare room until resized; after
+--                      that their width is kept as set.
 --   lock               lock / unlock the focused column
 --   inner next|prev|<name>     change this column's inner layout
 --
@@ -403,14 +407,21 @@ end
 -- Geometry and scrolling
 ---------------------------------------------------------------------------
 
+-- Columns that were never resized stretch to fill spare room; resized
+-- (fixed) columns keep the width they were given.
 local function geometry(list, aw)
-  local total = 0
-  for _, c in ipairs(list) do total = total + cols[c.id].width * aw end
-  local scale = (total > 0 and total < aw) and aw / total or 1   -- fill spare room
+  local fixed, auto = 0, 0
+  for _, c in ipairs(list) do
+    local col = cols[c.id]
+    if col.fixed then fixed = fixed + col.width * aw else auto = auto + col.width * aw end
+  end
+  local scale = 1
+  if auto > 0 and fixed + auto < aw then scale = (aw - fixed) / auto end
   local left, width, x = {}, {}, 0
   for i, c in ipairs(list) do
+    local col = cols[c.id]
     left[i] = x
-    width[i] = cols[c.id].width * aw * scale
+    width[i] = col.width * aw * (col.fixed and 1 or scale)
     x = x + width[i]
   end
   return left, width, x
@@ -503,6 +514,17 @@ local function layout_msg(ctx, msg)
     end
     return true
 
+  elseif cmd == "focuscol" then
+    local nb = list[fi + ((arg == "l") and -1 or 1)]
+    if nb then
+      if is_locked then locked[wk] = nb.id end
+      local c = cols[nb.id]
+      local id = c.focus_win or c.wins[1]
+      touch(nb.id, id)
+      focus_window(id)
+    end
+    return true
+
   elseif cmd == "move" then
     local d = (arg == "l" or arg == "u") and -1 or 1
     if is_locked or arg == "u" or arg == "d" then
@@ -569,6 +591,7 @@ local function layout_msg(ctx, msg)
       col.width = (first == "+" or first == "-") and col.width + n or n
     end
     col.width = math.max(0.1, math.min(1, col.width))
+    col.fixed = true
     return true
 
   elseif cmd == "lock" then

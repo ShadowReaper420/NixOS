@@ -242,6 +242,33 @@ check(same, "p1 stays left with p2 above p3 after a new column opens")
 close("p4"); close("p3"); close("p2"); close("p1")
 
 
+print("SUPER+V resizes a lone locked column; focuscol carries the lock")
+open("q1"); msg("lock"); open("q2")
+local function colw(a, b) return math.floor(placed[a].w + placed[b].w + 0.5) end
+check(colw("q1", "q2") == 1000, "a lone, never-resized column fills the screen")
+msg("colresize +conf")
+check(colw("q1", "q2") == 667, "SUPER+V gives it 0.667 of the screen (" .. colw("q1", "q2") .. ")")
+msg("colresize +conf")
+check(colw("q1", "q2") == 1000, "SUPER+V again gives 1.0")
+msg("colresize +conf")
+check(colw("q1", "q2") == 500, "and again 0.5; the width is kept, not stretched")
+msg("lock")
+open("q3")                                  -- unlocked: q3 gets its own column
+msg("focuscol l")
+check(active == "q1" or active == "q2", "focuscol l focuses the neighbouring column")
+msg("lock")
+check(has(active, "col_locked"), "locked the q1/q2 column")
+msg("focuscol r")
+check(active == "q3", "focuscol r leaves a locked column")
+check(has("q3", "col_locked") and not has("q1", "col_locked") and not has("q2", "col_locked"),
+      "the lock moved with focus to q3's column")
+open("q4")
+check(has("q4", "col_locked") and math.abs(px("q4") - px("q3")) < 500, "new windows open in the column the lock moved to")
+msg("focus l")
+check(active == "q3" or active == "q4", "plain focus still stays inside the locked column")
+msg("lock")
+close("q4"); close("q3"); close("q2"); close("q1")
+
 local nfocus = 0
 for _, k in ipairs(log_dispatch) do if k == "focus" then nfocus = nfocus + 1 end end
 print(string.format("dispatches: %d total, %d focus", #log_dispatch, nfocus))

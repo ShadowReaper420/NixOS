@@ -327,6 +327,8 @@
             (bind "SUPER + SHIFT + C"  ''hl.dsp.layout("inner next")'')
             (bind "SUPER + CTRL + left"  ''hl.dsp.layout("movewin l")'')
             (bind "SUPER + CTRL + right" ''hl.dsp.layout("movewin r")'')
+            (bind "SUPER + ALT + left"   ''hl.dsp.layout("focuscol l")'')
+            (bind "SUPER + ALT + right"  ''hl.dsp.layout("focuscol r")'')
 
             # Unlocked: left/right move the whole column. Locked: they reorder
             # windows inside it. Up/down always reorder within the column.
