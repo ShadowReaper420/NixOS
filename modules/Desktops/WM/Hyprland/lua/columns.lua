@@ -45,6 +45,7 @@ local cfg = {
   col_width    = 0.5,                -- width of a new column (fraction of the screen)
   presets      = { 0.5, 0.667, 1.0 }, -- widths for colresize +conf / -conf
   follow_focus = true,               -- scroll to keep the focused column on screen
+  scroll_on_hover = false,           -- also scroll when focus-follows-mouse moves to another column
   default_inner = "dwindle",
   dwindle_ratio = 0.5,
   center_size = 0.9,                 -- center layout: main window's share of the
@@ -681,8 +682,17 @@ local function recalculate(ctx)
   if not st then st = { vx = 0 }; views[wk] = st end
   local cur = list[fi]
   local vx = st.vx
-  if cfg.follow_focus and (st.fcol ~= cur.id or st.fleft ~= left[fi] or st.fwidth ~= width[fi]) then
-    vx = into_view(vx, left[fi], width[fi], a.w)
+  -- Hovering into another column focuses it but leaves the view where it is;
+  -- keyboard focus, clicks and new windows still scroll it on screen.
+  local hovered = last_ffm and not pending_focus and st.fcol ~= nil and st.fcol ~= cur.id
+  local changed = st.fcol ~= cur.id or st.fleft ~= left[fi] or st.fwidth ~= width[fi]
+  if cfg.follow_focus then
+    if hovered and not cfg.scroll_on_hover then
+      st.unscrolled = true             -- catch up at the next non-mouse focus
+    elseif changed or (st.unscrolled and not last_ffm) then
+      vx = into_view(vx, left[fi], width[fi], a.w)
+      st.unscrolled = false
+    end
   end
   st.fcol, st.fleft, st.fwidth = cur.id, left[fi], width[fi]
   st.vx = clamp(vx, content, a.w)

@@ -427,6 +427,29 @@ check(warp_at and warp_at.x >= 0 and warp_at.x + warp_at.w <= 1000,
       "it was already scrolled on screen when focused (" .. (warp_at and (warp_at.x .. ".." .. (warp_at.x + warp_at.w)) or "?") .. ")")
 close("m3"); close("m2"); close("m1")
 
+print("mouse focus doesn't scroll the view; keyboard and clicks still do")
+open("h1"); open("h2"); open("h3")
+msg("colresize 0.667")                       -- h3 wider, so h2 ends up half off screen
+local h2x = px("h2")
+check(h2x < 0, "h2 is partly off screen to the left (x=" .. h2x .. ")")
+active = "h2"; fire("window.active", windows["h2"], 1); run_timers()   -- hover
+check(px("h2") == h2x, "hovering h2 leaves the view where it was (x=" .. px("h2") .. ")")
+check(has("h2", "col_focus"), "but h2's column is the focused one")
+active = "h3"; fire("window.active", windows["h3"], 1); run_timers()   -- hover back
+active = "h2"; fire("window.active", windows["h2"], 16); run_timers()  -- click
+check(px("h2") >= 0, "clicking h2 scrolls it on screen (x=" .. px("h2") .. ")")
+active = "h3"; fire("window.active", windows["h3"]); run_timers()
+msg("focus l")
+check(active == "h2" and px("h2") >= 0, "keyboard focus scrolls too (x=" .. px("h2") .. ")")
+active = "h3"; fire("window.active", windows["h3"]); run_timers()
+msg("lock"); open("h4"); msg("unlock")      -- h3 | h4 share the last column
+active = "h2"; fire("window.active", windows["h2"]); run_timers()
+active = "h3"; fire("window.active", windows["h3"], 1); run_timers()   -- hover into the last column
+local h4x = px("h4")
+active = "h4"; fire("window.active", windows["h4"]); run_timers()      -- keyboard, same column
+check(h4x + placed["h4"].w > 1000 and px("h4") + placed["h4"].w <= 1000, "keyboard focus inside a hovered column brings it on screen (h4 " .. h4x .. " -> " .. px("h4") .. ")")
+close("h4"); close("h3"); close("h2"); close("h1")
+
 print("arrow focus reaches side-by-side windows inside a column first")
 open("s1"); msg("lock"); open("s2"); msg("lock")   -- column 1: s1 | s2 (side by side)
 open("s3")                                         -- column 2
