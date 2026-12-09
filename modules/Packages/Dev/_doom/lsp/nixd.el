@@ -2,7 +2,6 @@
 
 (use-package nix-mode
   :after lsp-mode
-  :ensure t
   :hook
   (nix-mode . lsp-deferred) ;; So that envrc mode will work
   :custom

@@ -4,7 +4,6 @@
 (load! "snippets/templates")
 (load! "lsp/nixd")
 (load! "Utils/ellama")
-(load! "Utils/Java")
 (load! "snippets/lazygit")
 
 ;; Some functionality uses this to identify you, e.g. GPG configuration, email
