@@ -7,7 +7,7 @@ local WS = { id = 1, tiled_layout = "lua:columns" }
 local AREA = { x = 0, y = 0, w = 1000, h = 500 }
 local windows, order, placed, tags = {}, {}, {}, {}
 local active, provider, handlers, timers = nil, nil, {}, {}
-local failures, log_dispatch = 0, {}
+local failures, log_dispatch, raises = 0, {}, {}
 
 local function target_for(w, i)
   return { window = w, index = i, place = function(self, b)
@@ -37,7 +37,10 @@ hl = {
   dsp = {
     focus = function(o) return { kind = "focus", window = o.window } end,
     layout = function(m) return { kind = "layout", msg = m } end,
-    window = { tag = function(o) return { kind = "tag", tag = o.tag, window = o.window } end },
+    window = {
+      tag = function(o) return { kind = "tag", tag = o.tag, window = o.window } end,
+      alter_zorder = function(o) return { kind = "zorder", mode = o.mode, window = o.window } end,
+    },
   },
   dispatch = function(d)
     table.insert(log_dispatch, d.kind)
@@ -54,6 +57,9 @@ hl = {
       for k in pairs(tags[id]) do list[#list + 1] = k end
       table.sort(list)
       windows[id].tags = list
+    elseif d.kind == "zorder" then
+      assert(d.mode == "top", "unexpected z-order mode")
+      table.insert(raises, selector_id(d.window))
     elseif d.kind == "layout" then
       local r = provider.layout_msg(ctx(), d.msg); assert(r == true, "layout msg failed: " .. tostring(r))
       recalc()
@@ -268,6 +274,39 @@ msg("focus l")
 check(active == "q3" or active == "q4", "plain focus still stays inside the locked column")
 msg("lock")
 close("q4"); close("q3"); close("q2"); close("q1")
+
+print("center inner layout (pyprland layout_center)")
+open("c1"); msg("lock"); open("c2"); open("c3")    -- c3 focused, lone locked column
+local nraise = #raises
+msg("inner center")
+local C = placed["c3"]
+check(math.abs(C.x - 60) < 1 and math.abs(C.y - 60) < 1 and math.abs(C.w - 880) < 1 and math.abs(C.h - 380) < 1,
+      string.format("main window c3 is centered with a 60px margin (%dx%d@%d,%d)", C.w, C.h, C.x, C.y))
+local B1, B2 = placed["c1"], placed["c2"]
+local covered = B1.w * B1.h + B2.w * B2.h
+local inside = B1.x >= -1 and B2.x >= -1 and B1.x + B1.w <= 1001 and B2.x + B2.w <= 1001
+check(inside and math.abs(covered - 1000 * 500) < 1000,
+      "the other windows are tiled behind it across the whole column")
+check(#raises == nraise + 1 and raises[#raises] == "c3", "c3 is raised above the others, once")
+msg("refresh")
+check(#raises == nraise + 1, "no extra raise when nothing changed")
+msg("focus u")                                       -- locked: cycles inside the column
+local main = active
+check(main ~= "c3" and math.abs(placed[main].x - 60) < 1 and math.abs(placed[main].w - 880) < 1,
+      "keyboard focus brings " .. main .. " to the center")
+check(raises[#raises] == main, main .. " is raised")
+local before = #raises
+local other = (main == "c1") and "c2" or "c1"
+active = other; fire("window.active", windows[other], 1); run_timers()   -- focus-follows-mouse
+check(math.abs(placed[main].x - 60) < 1 and #raises == before,
+      "focus-follows-mouse onto " .. other .. " does not re-center or raise")
+active = other; fire("window.active", windows[other], 16); run_timers()  -- click
+check(math.abs(placed[other].x - 60) < 1 and raises[#raises] == other, "clicking " .. other .. " centers and raises it")
+msg("inner next")
+local D = placed["c1"]
+check(D.y < 1 and placed["c2"].x >= 0, "inner next cycles back to dwindle")
+msg("lock")
+close("c3"); close("c2"); close("c1")
 
 local nfocus = 0
 for _, k in ipairs(log_dispatch) do if k == "focus" then nfocus = nfocus + 1 end end
