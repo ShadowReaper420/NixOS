@@ -47,7 +47,7 @@
 
       appMenu = [
         (app "f" "Floorp" "floorp")
-        (app "e" "Dolphin" "dolphin")
+        (app "e" "Luciole" "luciole")
         (app "t" "Kitty" "kitty")
       ];
 
