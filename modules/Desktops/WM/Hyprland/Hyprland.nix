@@ -83,6 +83,11 @@
 
       security.polkit.enable = true;
 
+      # Unlock the "kdewallet" wallet with the login password at SDDM login.
+      # SDDM's own PAM service just pulls in "login", so it is enabled there.
+      # pam_kwallet_init (started in the hyprland.start hook) hands it to kwalletd.
+      security.pam.services.login.kwallet.enable = true;
+
 
 
 
@@ -94,7 +99,15 @@
           config.hyprland = {
             default = ["hyprland" "gtk"];
             "org.freedesktop.impl.portal.FileChooser" = "kde";
+            "org.freedesktop.impl.portal.Secret" = "kwallet";
           }; 
+
+          # Every backend named above has to be installed, or its calls fail.
+          # programs.hyprland already adds the hyprland and gtk portals.
+          extraPortals = [
+            pkgs.kdePackages.xdg-desktop-portal-kde  # FileChooser
+            pkgs.kdePackages.kwallet                 # Secret (also registers its D-Bus services)
+          ];
 
 
 
@@ -136,9 +149,6 @@
 
       bind     = key: action: { _args = [ key (lua action) ]; };
       bindWith = key: action: opts: { _args = [ key (lua action) opts ]; };
-      exec     = cmd: ''hl.dsp.exec_cmd("${cmd}")'';
-
-      dirs = [ "left" "right" "up" "down" ];
 
       luaPlugins = pkgs.linkFarm "hypr-lua-plugins" [
         { name = "split-monitor-workspaces"; path = inputs.split-monitor-workspaces; }
@@ -152,15 +162,6 @@
 
       active   = gradient "base0E" "base06" "ff";
       inactive = gradient "base07" "base04" "cc";
-
-      lbind = key: { scrolling ? null, scrollcols ? null, other ? null }:
-      bind key (
-        "layout_bind({ "
-        + lib.optionalString (scrolling != null)  "scrolling = ${scrolling}, "
-        + lib.optionalString (scrollcols != null) "scrollcols = ${scrollcols}, "
-        + lib.optionalString (other != null)      "other = ${other}, "
-        + "})"
-      );
 
     in
     {
@@ -268,6 +269,7 @@
               hl.exec_cmd("discord")
               hl.exec_cmd("kitty --class scratch-term")
               hl.exec_cmd("systemctl --user start hyprpolkitagent")
+              hl.exec_cmd("${pkgs.kdePackages.kwallet-pam}/libexec/pam_kwallet_init")
               end
 
             '' )]; }
@@ -296,32 +298,20 @@
 
           bind = [
 
-            (lbind "SUPER + M" {
-              scrolling  = ''hl.dsp.layout("colresize 1.0")'';
-              scrollcols = ''hl.dsp.layout("width 1")'';
-            })
-            (lbind "SUPER + V" {
-              scrolling  = ''hl.dsp.layout("colresize +conf")'';
-              scrollcols = ''hl.dsp.layout("preset next")'';
-            })
-            (lbind "SUPER + left" {
-              scrolling  = ''hl.dsp.layout("focus l")'';
-              scrollcols = ''hl.dsp.focus({ direction = "left" })'';
-              other      = ''hl.dsp.focus({ direction = "left" })'';
-            })
-            (lbind "SUPER + right" {
-              scrolling  = ''hl.dsp.layout("focus r")'';
-              scrollcols = ''hl.dsp.focus({ direction = "right" })'';
-              other      = ''hl.dsp.focus({ direction = "right" })'';
-            })
-            (lbind "SUPER + period" {
-              scrolling  = ''hl.dsp.window.move({ direction = "right" })'';
-              scrollcols = ''hl.dsp.layout("consume right")'';
-            })
-            (lbind "SUPER + comma" {
-              scrolling  = ''hl.dsp.layout("promote")'';
-              scrollcols = ''hl.dsp.layout("expel")'';
-            })
+            # Scrolling layout (used on every workspace)
+            (bind "SUPER + M"          ''hl.dsp.layout("colresize 1.0")'')
+            (bind "SUPER + V"          ''hl.dsp.layout("colresize +conf")'')
+            (bind "SUPER + left"       ''hl.dsp.layout("focus l")'')
+            (bind "SUPER + right"      ''hl.dsp.layout("focus r")'')
+            (bind "SUPER + period"     ''hl.dsp.window.move({ direction = "r" })'')
+            (bind "SUPER + comma"      ''hl.dsp.layout("promote")'')
+
+            # Move the active window: left/right into the neighbouring column,
+            # up/down within its column.
+            (bind "SUPER + SHIFT + left"  ''hl.dsp.window.move({ direction = "l" })'')
+            (bind "SUPER + SHIFT + right" ''hl.dsp.window.move({ direction = "r" })'')
+            (bind "SUPER + SHIFT + up"    ''hl.dsp.window.move({ direction = "u" })'')
+            (bind "SUPER + SHIFT + down"  ''hl.dsp.window.move({ direction = "d" })'')
 
             (bind "SUPER + T"          ''hl.dsp.exec_cmd("kitty")'')
             (bind "SUPER + F"          ''hl.dsp.exec_cmd("floorp")'')
@@ -330,7 +320,7 @@
             (bind "SUPER + E"           ''hl.dsp.exec_cmd("App_Menu")'')
             (bind "SUPER + Q"          "hl.dsp.window.close()")
             (bind "SUPER + P"          ''hl.dsp.exec_cmd("hyprshot -m region --clipboard-only")'' )
-            (bind "SUPER + SHIFT+ P"   ''hl.dsp.exec_cmd("hypershot -m window --clipboard-only")'' )
+            (bind "SUPER + SHIFT + P"  ''hl.dsp.exec_cmd("hyprshot -m window --clipboard-only")'' )
 
 
 
@@ -345,13 +335,7 @@
             (bind "SUPER + SHIFT + S"  ''hl.dsp.window.move({ workspace = "special:stash" })'')
 
             (bind "SUPER + W"          ''hl.dsp.window.float({ action = "toggle" })'')
-            #(bind "SUPER + M"          ''hl.dsp.layout("colresize 1.0")'')
             (bind "ALT + Return"       ''hl.dsp.window.fullscreen({ mode = "fullscreen" })'')
-            #(bind "SUPER + V"          ''hl.dsp.layout("colresize +conf")'')
-            #(bind "SUPER + left"       ''hl.dsp.layout("focus l")'')
-            #(bind "SUPER + right"      ''hl.dsp.layout("focus r")'')
-            #(bind "SUPER + period"     ''hl.dsp.layout("consume")'')
-            #(bind "SUPER + comma"      ''hl.dsp.layout("expel")'')
 
 
             (bindWith "SUPER + mouse:272" "hl.dsp.window.drag()"   { mouse = true; })
@@ -489,32 +473,6 @@
             end
           '';
 
-          "00-layout-bind" = ''
-            -- layout_bind{ scrolling = <dispatcher>, scrollcols = <dispatcher>, other = <dispatcher> }
-            -- Returns a function that runs the entry matching the active workspace's layout.
-            function layout_bind(actions)
-            return function()
-            local name
-            local ok, ws = pcall(hl.get_active_workspace)
-            if ok and ws then name = ws.tiled_layout end
-            if name == nil then
-            local ok2, v = pcall(hl.get_config, "general.layout")
-            if ok2 then name = v end
-            end
-            name = tostring(name or "")
-
-            local action
-            if name:find("scrollcols", 1, true) then
-            action = actions.scrollcols
-            elseif name == "scrolling" then
-            action = actions.scrolling
-            else
-            action = actions.other
-            end
-            if action then hl.dispatch(action) end
-            end
-            end
-          '';
 
         };
 
