@@ -11,7 +11,7 @@
       den.aspects.hyprland
       den.aspects.dolphin
       den.aspects.fluorine
-      den.aspects.pihole
+      #den.aspects.pihole
       den.aspects.gaming
       den.aspects.utils
       den.aspects.emacs

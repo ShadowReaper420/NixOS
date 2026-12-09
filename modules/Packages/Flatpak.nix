@@ -27,6 +27,7 @@
           "com.github.unrud.VideoDownloader"
           #"com.github.Matoking.protontricks"
           "com.github.tchx84.Flatseal"
+           "one.ablaze.floorp"
           #"at.vintagestory.VintageStory"
         #  "com.discordapp.Discord"
           #"com.valvesoftware.Steam"
