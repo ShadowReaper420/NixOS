@@ -149,6 +149,24 @@
 
       hyprctl = "${inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland}/bin/hyprctl";
 
+      columnFramesPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pycairo ]);
+
+      # Draws a frame around each column of lua/columns.lua (see column-frames.py).
+      columnFrames = pkgs.stdenvNoCC.mkDerivation {
+        pname = "hypr-column-frames";
+        version = "1";
+        dontUnpack = true;
+        nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];
+        buildInputs = [ pkgs.gtk3 pkgs.gtk-layer-shell ];
+        installPhase = ''
+          runHook preInstall
+          install -Dm755 ${./column-frames.py} $out/bin/hypr-column-frames
+          substituteInPlace $out/bin/hypr-column-frames \
+            --replace-fail "#!/usr/bin/env python3" "#!${columnFramesPython}/bin/python3"
+          runHook postInstall
+        '';
+      };
+
       reloadHyprland = ''
         (
           XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
@@ -178,6 +196,27 @@
 
     in
     {
+
+      systemd.user.services.hypr-column-frames = {
+        Unit = {
+          Description = "Frames around Hyprland layout columns";
+          PartOf = [ "hyprland-session.target" ];
+          After = [ "hyprland-session.target" ];
+        };
+        Service = {
+          ExecStart = lib.escapeShellArgs [
+            "${columnFrames}/bin/hypr-column-frames"
+            "--width" "2"
+            "--radius" "12"
+            "--color-normal" "${c.base03}b0"
+            "--color-focus" "${c.base0D}ff"
+            "--color-locked" "${c.base08}ff"
+          ];
+          Restart = "on-failure";
+          RestartSec = 2;
+        };
+        Install.WantedBy = [ "hyprland-session.target" ];
+      };
 
       xdg.configFile = lib.genAttrs
         ([ "hypr/hyprland.lua" ]
@@ -379,6 +418,14 @@
 
 
 
+          ];
+
+          layer_rule = [
+            {
+              name = "column-frames";
+              match.namespace = "^hypr-column-frames$";
+              no_anim = true;
+            }
           ];
 
           window_rule = [

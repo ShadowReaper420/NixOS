@@ -4,6 +4,8 @@
 local LAYOUT = arg[1]
 
 local WS = { id = 1, tiled_layout = "lua:columns" }
+COLUMNS_CFG = { frames = false }   -- most checks use exact geometry; frames get their own section
+local MON = { name = "DP-2", x = 0, y = 0, active_workspace = WS, active_special_workspace = nil }
 local AREA = { x = 0, y = 0, w = 1000, h = 500 }
 local windows, order, placed, tags = {}, {}, {}, {}
 local active, provider, handlers, timers = nil, nil, {}, {}
@@ -33,6 +35,7 @@ hl = {
     table.insert(timers, f)
   end,
   get_active_window = function() return active and windows[active] or nil end,
+  get_monitors = function() return { MON } end,
   notification = { create = function() end },
   dsp = {
     focus = function(o) return { kind = "focus", window = o.window } end,
@@ -347,6 +350,45 @@ check(placed["w3"].x == placed["w2"].x and placed["w3"].y > placed["w2"].y,
 msg("lock")
 close("w3"); close("w2"); close("w1")
 AREA.w, AREA.h = 1000, 500
+
+print("column frames for the overlay")
+local tmpdir = os.tmpname(); os.remove(tmpdir)
+local frame_file = tmpdir .. "-frames.json"
+COLUMNS_CFG = { frames = true, frame_padding = 8, frame_file = frame_file }
+provider, handlers, timers = nil, {}, {}
+dofile(LAYOUT)
+open("f1"); open("f2")                       -- two columns, f2 focused
+local function read_frames()
+  local fh = io.open(frame_file); if not fh then return nil end
+  local txt = fh:read("a"); fh:close(); return txt
+end
+local txt = read_frames()
+check(txt ~= nil and txt:match('"name":"DP%-2"') ~= nil, "frames file written with the monitor")
+local n = 0; for _ in (txt or ""):gmatch('"state"') do n = n + 1 end
+check(n == 2, "one frame per column (" .. n .. ")")
+check((txt or ""):match('"state":"focus"') and (txt or ""):match('"state":"normal"'), "focused column marked focus, the other normal")
+check(placed["f1"].x >= 8 and placed["f1"].y >= 8 and placed["f1"].h <= 500 - 16, "windows are inset by frame_padding")
+msg("lock")
+txt = read_frames()
+check((txt or ""):match('"state":"locked"') ~= nil, "locked column marked locked")
+MON.active_special_workspace = { id = -99 }
+fire("workspace.special_active"); run_timers()
+txt = read_frames()
+check(txt and not txt:match('"state"'), "no frames while a special workspace is open")
+MON.active_special_workspace = nil
+MON.active_workspace = { id = 2 }
+fire("workspace.active"); run_timers()
+txt = read_frames()
+check(txt and not txt:match('"state"'), "switching to another workspace hides this workspace's frames")
+MON.active_workspace = WS
+fire("workspace.active"); run_timers()
+txt = read_frames()
+local n2 = 0; for _ in (txt or ""):gmatch('"state"') do n2 = n2 + 1 end
+check(n2 == 2, "switching back shows them again")
+msg("lock")
+close("f2"); close("f1")
+os.remove(frame_file)
+COLUMNS_CFG = { frames = false }
 
 local nfocus = 0
 for _, k in ipairs(log_dispatch) do if k == "focus" then nfocus = nfocus + 1 end end
