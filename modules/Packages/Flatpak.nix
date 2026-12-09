@@ -12,7 +12,7 @@
 
   den.aspects.flatpak = {
 
-    nixos = {
+    nixos = { pkgs, ... }: {
 
       imports = [
         inputs.nix-flatpak.nixosModules.nix-flatpak
@@ -38,6 +38,22 @@
         update.onActivation = true;
 
 
+      };
+
+      # A switch that restarts NetworkManager or Pi-hole leaves DNS down for a
+      # few seconds, and the install failing then fails the whole switch. Wait
+      # (up to a minute) until Flathub resolves; past that, run anyway so a real
+      # error still shows.
+      systemd.services.flatpak-managed-install = {
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        serviceConfig.ExecStartPre = "${pkgs.writeShellScript "wait-for-flathub" ''
+          for _ in $(seq 60); do
+            ${pkgs.getent}/bin/getent hosts dl.flathub.org >/dev/null && exit 0
+            sleep 1
+          done
+          echo "dl.flathub.org still doesn't resolve, trying anyway" >&2
+        ''}";
       };
 
 
