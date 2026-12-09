@@ -1,8 +1,4 @@
 ;;; Utils/ripgrep-posframe.el -*- lexical-binding: t; -*-
-;;
-;; Show ripgrep searches (SPC /, SPC s p, SPC s d, ...) in a floating frame in
-;; the center of the screen. Every other vertico prompt stays in the minibuffer.
-;; In terminal Emacs, vertico-posframe falls back to the normal minibuffer.
 
 (defvar +rg-posframe-commands
   '(consult-ripgrep
@@ -22,7 +18,6 @@
   (setq vertico-posframe-poshandler #'posframe-poshandler-frame-center
         vertico-posframe-border-width 2)
   (dolist (cmd +rg-posframe-commands)
-    ;; Float it, and show more results than the usual minibuffer.
     (add-to-list 'vertico-multiform-commands
                  `(,cmd posframe (vertico-count . 20))))
   (vertico-multiform-mode +1))
