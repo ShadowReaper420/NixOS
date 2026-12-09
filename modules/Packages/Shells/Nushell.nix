@@ -89,8 +89,7 @@
         # Note: zoxide only supports Nushell v0.89.0+.
 
 
-       $env.path ++= ["~/.local/.bin/"]
-       $env.path ++= ["~/.config/emacs/bin/"]
+       $env.path ++= ["~/.local/bin/"]
 
       '';
       shellAliases = { 
@@ -103,7 +102,6 @@
 
     home.sessionPath = [
      "~/.local/bin"
-     "~/.config/emacs/bin/"
    
     ];
 

@@ -10,16 +10,6 @@
         url = "github:hyprwm/Hyprland";   
       };
 
-      hyprland-plugins = {
-        url = "github:shezdy/hyprsplit";
-        inputs.hyprland.follows = "hyprland";
-      };
-
-      dankMaterialShell = {
-        url = "github:AvengeMedia/DankMaterialShell";
-        inputs.nixpkgs.follows = "nixpkgs"; 
-      };
-
       split-monitor-workspaces = {
         url = "github:zjeffer/split-monitor-workspaces";
         flake = false;
@@ -61,8 +51,9 @@
         kitty
         wayland-utils
         awww
-        rofi
         wl-clipboard
+        cliphist   # clipboard history (hyprland.start)
+        playerctl  # media keys
         kdePackages.kwallet
         hyprshot
         linux-wallpaperengine

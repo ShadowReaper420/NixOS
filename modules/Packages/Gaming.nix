@@ -3,9 +3,7 @@
   flake-file = {
 
     inputs = {
-      nexusmods-app.url = "github:MattSturgeon/nma-nix";
       amethyst.url = "github:ChrisDKN/Amethyst-Mod-Manager";
-      chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
 
 
     };
@@ -24,8 +22,6 @@
     ];
 
     nixos = {pkgs, ...}: {
-
-      imports = [ inputs.chaotic.nixosModules.default ];
 
       
       environment.systemPackages = 
@@ -50,7 +46,6 @@
         prismlauncher
         pcsx2
         gamemode
-        protonup-qt
         inputs.amethyst.packages.${pkgs.stdenv.hostPlatform.system}.default
         satisfactorymodmanager
         xxhash
@@ -62,7 +57,7 @@
         # protontricks.enable = true;
         extraCompatPackages = with pkgs; [
           proton-ge-bin
-          proton-cachyos_x86_64_v3
+          proton-cachyos-bin
         ];
       };
 

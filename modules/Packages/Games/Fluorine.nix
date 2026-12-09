@@ -23,21 +23,23 @@
         libgpg-error
       ];
 
+      # nxm/modl links go to the handler entry defined under homeManager below.
+      # Set system-wide like the browser defaults, so Home Manager doesn't have
+      # to take over ~/.config/mimeapps.list.
+      xdg.mime.defaultApplications = {
+        "x-scheme-handler/nxm" = "fluorine-nxm-handler.desktop";
+        "x-scheme-handler/modl" = "fluorine-nxm-handler.desktop";
+      };
+
     };
  
-    home-Manager = {config, ...}: {
+    homeManager = {config, ...}: {
       
       xdg.desktopEntries.fluorine-nxm-handler = {
         name = "Fluorine Manager NXM Handler";
         exec = "${config.home.homeDirectory}/.local/bin/mo2-nxm-handler %u";
         mimeType= [ "x-scheme-handler/nxm" "x-scheme-handler/modl" ];
         noDisplay = true;
-      };
-
-      # nxm link association
-      xdg.mimeApps.defaultApplications = {
-        "x-scheme-handler/nxm" = ["fluorine-manager.desktop"];
-        "x-scheme-handler/modl" = ["fluorine-manager.desktop"];
       };
 
     };

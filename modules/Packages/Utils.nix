@@ -77,17 +77,14 @@
         #rust-analyzer
         #rustc 
         #python313Packages.python-lsp-server
-        emacs
         ripgrep
         #cargo
         alejandra
         docker-compose
-        godot
         lua-language-server
         ispell
         fd
         gvfs
-        gradle_9 
         jdk25
         
         maven
@@ -120,8 +117,6 @@
       ])
       ++
       (with pkgs; [
-        prismlauncher
-        lazygit
         libreoffice
         mpv
         keepassxc
@@ -129,7 +124,6 @@
         kdePackages.kate
         obsidian
         thunderbird
-        kdePackages.ktorrent
         #discord-canary
         #quantframe
       ]);

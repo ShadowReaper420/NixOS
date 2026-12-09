@@ -29,10 +29,8 @@
 
       extraGroups = [
         "wheel"
-        "libvirtd"
         "disk"
         "networkmanager"
-        "docker"
         "fuse"
       ];
     };
