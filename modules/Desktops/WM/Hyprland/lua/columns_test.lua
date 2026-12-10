@@ -293,12 +293,12 @@ open("c1"); msg("lock"); open("c2"); open("c3")    -- c3 focused, lone locked co
 local nraise = #raises
 msg("inner center")
 local C = placed["c3"]
-check(math.abs(C.x) < 1 and math.abs(C.y - 16) < 1 and math.abs(C.w - 1000) < 1 and math.abs(C.h - 468) < 1,
-      string.format("main window c3 fills the column but a 16px strip above and below (%dx%d@%d,%d)", C.w, C.h, C.x, C.y))
+check(math.abs(C.x - 6) < 1 and math.abs(C.y - 16) < 1 and math.abs(C.w - 988) < 1 and math.abs(C.h - 468) < 1,
+      string.format("main window c3 is 6px in from the sides, with a 16px strip above and below (%dx%d@%d,%d)", C.w, C.h, C.x, C.y))
 local B1, B2 = placed["c1"], placed["c2"]
-check(math.abs(B1.w - 800) < 1 and math.abs(B1.h - 400) < 1 and math.abs(B2.w - 800) < 1 and math.abs(B2.h - 400) < 1,
-      "the other windows are cards at 80% of the column (c1 " .. B1.w .. "x" .. B1.h .. ")")
-check(math.abs(B1.x - 100) < 1 and math.abs(B2.x - 100) < 1, "the cards are centered behind it")
+check(math.abs(B1.w - 972) < 1 and math.abs(B1.h - 468) < 1 and math.abs(B2.w - 972) < 1 and math.abs(B2.h - 468) < 1,
+      "the other windows are cards as tall as it, 14px in from the sides (c1 " .. B1.w .. "x" .. B1.h .. ")")
+check(math.abs(B1.x - 14) < 1 and math.abs(B2.x - 14) < 1, "the cards are centered behind it")
 check(math.abs(B1.y) < 1 and math.abs(B2.y + B2.h - 500) < 1,
       string.format("c1 peeks out 16px above (y=%d), c2 16px below (bottom=%d)", B1.y, B2.y + B2.h))
 check(#raises == nraise + 3 and raises[#raises] == "c3" and zmode["c3"] == "bottom",
@@ -309,7 +309,7 @@ msg("refresh")
 check(#raises == nraise + 3, "no extra restacking when nothing changed")
 msg("focus u")                                       -- locked: cycles inside the column
 local main = active
-check(main ~= "c3" and math.abs(placed[main].y - 16) < 1 and math.abs(placed[main].w - 1000) < 1,
+check(main ~= "c3" and math.abs(placed[main].y - 16) < 1 and math.abs(placed[main].w - 988) < 1,
       "keyboard focus brings " .. main .. " to the center")
 check(raises[#raises] == main and zmode[main] == "bottom", main .. " is restacked the same way")
 check(not has(main, "col_bg") and has("c3", "col_bg"), "col_bg moves off the new main window and onto c3")
