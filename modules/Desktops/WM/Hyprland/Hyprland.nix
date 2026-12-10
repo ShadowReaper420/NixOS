@@ -523,14 +523,6 @@
               match.class =  "^Emacs$";
               opacity = "0.8";
             }
-            {
-              # Doom's SPC g z lazygit window (snippets/lazygit.el)
-              name = "emacs-lazygit";
-              match.title = "^lazygit-float$";
-              float = true;
-              size = "monitor_w*0.8 monitor_h*0.8";
-              center = true;
-            }
              {
                name = "keepassXC";
                match.class = "(?i)^(org\\.keepassxc\\.)?keepassxc$";
