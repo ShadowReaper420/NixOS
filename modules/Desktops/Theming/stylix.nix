@@ -22,6 +22,9 @@
 
       stylix = {
         enable = true;
+        # Stylix master still declares 26.11 while nixos-unstable is 27.05; both
+        # track their main branch, so the mismatch is expected. Remove once Stylix bumps.
+        enableReleaseChecks = false;
         base16Scheme = "${pkgs.base16-schemes}/share/themes/catppuccin-mocha.yaml";
         autoEnable = false;
       };
@@ -44,6 +47,9 @@
       
       stylix = {
         enable = true;
+        # Stylix master still declares 26.11 while nixos-unstable is 27.05; both
+        # track their main branch, so the mismatch is expected. Remove once Stylix bumps.
+        enableReleaseChecks = false;
         #image = ../.dotfiles/Wallpapers/Kath.png; # ignore this it wont actually be used for anything but the option is require for the time being
         base16Scheme = "${pkgs.base16-schemes}/share/themes/catppuccin-mocha.yaml";
         autoEnable = true;

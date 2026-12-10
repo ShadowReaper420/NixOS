@@ -11,6 +11,8 @@
     homeManager = {
          programs.nushell = {
       enable = true;
+      # Home Manager's new default: load home.sessionVariables into Nushell too
+      loadSessionVariables = true;
       extraConfig = ''
         fastfetch
         $env.config = {
