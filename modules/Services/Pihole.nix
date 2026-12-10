@@ -42,7 +42,9 @@
       # The "-" means Pi-hole still starts if the file doesn't exist.
       systemd.services.pihole-ftl = {
         serviceConfig = {
-          EnvironmentFile = "-/etc/pihole/web-password.env";
+          # The password: from sops once it is set up (Sops.nix adds that file),
+          # otherwise this root-only file. The "-" means it may be missing.
+          EnvironmentFile = [ "-/etc/pihole/web-password.env" ];
           # This PC uses only Pi-hole for DNS, so it must not stay down. The
           # module restarts it only on a crash, 1s apart, and systemd gives up
           # after 5 tries in 10s, which a resume from suspend can hit while the

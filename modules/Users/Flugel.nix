@@ -11,6 +11,7 @@
       den.aspects.dolphin
       den.aspects.fluorine
       den.aspects.pihole
+      den.aspects.sops
       den.aspects.gaming
       den.aspects.utils
       den.aspects.emacs

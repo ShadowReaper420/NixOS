@@ -1,0 +1,12 @@
+# Who can decrypt secrets/secrets.yaml. Replace both placeholders with the
+# age public keys from secrets/README.md, then create the file with
+# `sops secrets/secrets.yaml`.
+keys:
+  - &machine AGE_PUBLIC_KEY_OF_THIS_PC        # from /etc/ssh/ssh_host_ed25519_key, used at boot
+  - &flugel AGE_PUBLIC_KEY_OF_YOUR_PASSWORD_KEY  # password-protected, for editing and recovery
+creation_rules:
+  - path_regex: secrets/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - *machine
+          - *flugel
