@@ -4,7 +4,7 @@
   den.aspects.utils = {
 
     includes = [
-      (den.batteries.unfree [ "7zz" "p7zip" "obsidian" "discord" "discord-unwrapped" "discord-canary" "discord-canary-unwrapped" "lsfg-vk" ])
+      (den.batteries.unfree [ "7zz" "p7zip" "obsidian" "lsfg-vk" ])
     ];
 
     nixos = {pkgs, lib, ...}: {
@@ -30,7 +30,6 @@
         zenity
         p7zip-rar
         #vesktop
-        discord
         godot
         brave
         themechanger

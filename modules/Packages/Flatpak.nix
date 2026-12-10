@@ -29,7 +29,7 @@
           "com.github.tchx84.Flatseal"
            "one.ablaze.floorp"
           #"at.vintagestory.VintageStory"
-        #  "com.discordapp.Discord"
+          "com.discordapp.Discord"
           #"com.valvesoftware.Steam"
           # "net.davidotek.pupgui2"    
 

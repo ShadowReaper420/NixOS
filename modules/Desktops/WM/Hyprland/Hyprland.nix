@@ -317,7 +317,7 @@
               hl.exec_cmd("wl-paste --type image --watch cliphist store")
               hl.exec_cmd("noctalia")
               hl.exec_cmd("spotify")
-              hl.exec_cmd("discord")
+              hl.exec_cmd("flatpak run com.discordapp.Discord")
               hl.exec_cmd("kitty --class scratch-term")
               hl.exec_cmd("systemctl --user start hyprpolkitagent")
               hl.exec_cmd("${pkgs.kdePackages.kwallet-pam}/libexec/pam_kwallet_init")
@@ -385,8 +385,13 @@
 
 
             #global keybinds
+            # Flatpak Discord registers its shortcut through the portal, which may
+            # file it under its Flatpak ID instead of "discord"; bind both until
+            # `hyprctl globalshortcuts` shows which one it uses.
             (bindWith "T" ''hl.dsp.global("discord:discord-push-to-talk")'' { non_consuming = true; })
             (bindWith "Control_L" ''hl.dsp.global("discord:discord-push-to-talk")'' { non_consuming = true; })
+            (bindWith "T" ''hl.dsp.global("com.discordapp.Discord:discord-push-to-talk")'' { non_consuming = true; })
+            (bindWith "Control_L" ''hl.dsp.global("com.discordapp.Discord:discord-push-to-talk")'' { non_consuming = true; })
             #(bindWith "mouse:276" ''hl.dsp.send_key_state({ mods = "ALT", key = "T", state = "down", window = "class:^(discord)$" })'' { non_consuming = true; })
             #(bindWith "mouse:276" ''hl.dsp.send_key_state({ mods = "ALT", key = "T", state = "up",   window = "class:^(discord)$" })'' { non_consuming = true; release = true; })
 
@@ -475,7 +480,7 @@
             }
             {
               name = "discord-scratchpad";
-              match.class = "(?i)^discord$";
+              match.class = "(?i)^(discord|com\\.discordapp\\.discord)$";  # X11 / Wayland (Flatpak)
               workspace = "special:discord silent";
             }
             {

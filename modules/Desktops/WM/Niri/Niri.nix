@@ -186,7 +186,7 @@
             "Mod+G".action = toggle-column-tabbed-display;
             "Mod+V".action = switch-preset-column-width;
             "Mod+H".action = switch-preset-window-height;
-            "Mod+S".action = spawn-sh "nscratch -id discord -s discord -m -a";
+            "Mod+S".action = spawn-sh "nscratch -id discord -s 'flatpak run com.discordapp.Discord' -m -a";
             "Mod+X".action = spawn-sh "nscratch -id spotify-wrapped -s spotify -m -a";
 
 
@@ -405,7 +405,7 @@
             {
               matches = [
                 {
-                  app-id = "^discord$";
+                  app-id = "^(discord|com\\.discordapp\\.Discord)$";
                   at-startup = true;
                 }
               ];
