@@ -103,7 +103,26 @@
           };
         };
 
-        config.environment.systemPackages = [ os-rebuild ];
+        config = {
+          environment.systemPackages = [ os-rebuild ];
+
+          # Automatic garbage collection through nh (the same tool os-rebuild
+          # uses): once a week, delete old generations and unreferenced store
+          # paths, but keep the last 5 generations and anything from the past
+          # week, so there's always something to roll back to.
+          programs.nh = {
+            enable = true;
+            flake = cfg.flakePath;
+            clean = {
+              enable = true;
+              dates = "weekly";
+              extraArgs = "--keep 5 --keep-since 7d";
+            };
+          };
+
+          # Weekly, hard-link identical files in the store to save space.
+          nix.optimise.automatic = true;
+        };
       };
   };
 }
