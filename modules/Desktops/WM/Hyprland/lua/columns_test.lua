@@ -10,6 +10,7 @@ local AREA = { x = 0, y = 0, w = 1000, h = 500 }
 local windows, order, placed, tags = {}, {}, {}, {}
 local active, provider, handlers, timers = nil, nil, {}, {}
 local failures, log_dispatch, raises = 0, {}, {}
+local zmode = {}
 local warp_at = nil   -- where the focused window was when it got focus (Hyprland warps the cursor there)
 
 local function target_for(w, i)
@@ -68,8 +69,9 @@ hl = {
       table.sort(list)
       windows[id].tags = list
     elseif d.kind == "zorder" then
-      assert(d.mode == "top", "unexpected z-order mode")
+      assert(d.mode == "top" or d.mode == "bottom", "unexpected z-order mode")
       table.insert(raises, selector_id(d.window))
+      zmode[selector_id(d.window)] = d.mode
     elseif d.kind == "layout" then
       local r = provider.layout_msg(ctx(), d.msg); assert(r == true, "layout msg failed: " .. tostring(r))
       recalc()
@@ -298,7 +300,8 @@ local covered = B1.w * B1.h + B2.w * B2.h
 local inside = B1.x >= -1 and B2.x >= -1 and B1.x + B1.w <= 1001 and B2.x + B2.w <= 1001
 check(inside and math.abs(covered - 1000 * 500) < 1000,
       "the other windows are tiled behind it across the whole column")
-check(#raises == nraise + 1 and raises[#raises] == "c3", "c3 is raised above the others, once")
+check(#raises == nraise + 1 and raises[#raises] == "c3" and zmode["c3"] == "bottom",
+      "focused c3 goes to the bottom of the stack (drawn on top as the focused window, first in line for the mouse), once")
 check(has("c1", "col_bg") and has("c2", "col_bg") and not has("c3", "col_bg"),
       "background windows are tagged col_bg (no_follow_mouse), the main window isn't")
 msg("refresh")
@@ -307,7 +310,7 @@ msg("focus u")                                       -- locked: cycles inside th
 local main = active
 check(main ~= "c3" and math.abs(placed[main].x - 50) < 1 and math.abs(placed[main].w - 900) < 1,
       "keyboard focus brings " .. main .. " to the center")
-check(raises[#raises] == main, main .. " is raised")
+check(raises[#raises] == main and zmode[main] == "bottom", main .. " is restacked the same way")
 check(not has(main, "col_bg") and has("c3", "col_bg"), "col_bg moves off the new main window and onto c3")
 local before = #raises
 local other = (main == "c1") and "c2" or "c1"
@@ -316,7 +319,12 @@ check(math.abs(placed[main].x - 50) < 1 and #raises == before,
       "focus-follows-mouse onto " .. other .. " does not re-center or raise")
 check(has(other, "col_bg") and not has(main, "col_bg"), "focus-follows-mouse leaves the col_bg tags alone")
 active = other; fire("window.active", windows[other], 16); run_timers()  -- click
-check(math.abs(placed[other].x - 50) < 1 and raises[#raises] == other, "clicking " .. other .. " centers and raises it")
+check(math.abs(placed[other].x - 50) < 1 and raises[#raises] == other, "clicking " .. other .. " centers and restacks it")
+open("c9"); msg("unlock"); msg("expel")              -- c9 into its own column
+check(active == "c9" and zmode[other] == "top", "focus in another column raises the center window over its background")
+active = other; fire("window.active", windows[other]); run_timers()
+check(zmode[other] == "bottom", "focusing it again puts it back at the bottom")
+close("c9"); msg("lock")
 msg("inner next")
 local D = placed["c1"]
 check(D.y < 1 and placed["c2"].x >= 0, "inner next cycles back to dwindle")

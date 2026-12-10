@@ -729,15 +729,24 @@ local function recalculate(ctx)
       for j, k in ipairs(c.keys) do
         if j ~= focus then col.bg[k] = true end
       end
+      -- Hyprland draws the focused window last, but sends mouse input to the
+      -- lowest of overlapping tiled windows. So while the main window is
+      -- focused, keep it at the bottom: still drawn on top, and it gets the
+      -- scroll and clicks over the background windows. When focus is
+      -- elsewhere, raise it so the background windows don't cover it.
       local id = c.keys[focus]
-      if id and (col.raised ~= id or col.raised_n ~= #c.ts) then
-        col.raised, col.raised_n = id, #c.ts
+      local aid = pending_focus or active_id()
+      local mode = (id == aid) and "bottom" or "top"
+      -- the mouse wandering onto a background window doesn't change anything
+      if last_ffm and col.bg[aid] and col.raised_mode then mode = col.raised_mode end
+      if id and (col.raised ~= id or col.raised_n ~= #c.ts or col.raised_mode ~= mode) then
+        col.raised, col.raised_n, col.raised_mode = id, #c.ts, mode
         later(function()
-          pcall(hl.dispatch, hl.dsp.window.alter_zorder({ mode = "top", window = "stableid:" .. id }))
+          pcall(hl.dispatch, hl.dsp.window.alter_zorder({ mode = mode, window = "stableid:" .. id }))
         end)
       end
     else
-      col.raised = nil
+      col.raised, col.raised_mode = nil, nil
     end
   end
 
