@@ -341,6 +341,15 @@ local function ws_key(ctx)
 end
 
 local function new_col(wk, pos)
+  -- A new column doesn't squeeze the others: columns stretched to fill spare
+  -- room keep the width they have on screen now.
+  -- (Held, not fixed: a column left alone again fills the screen, unlike one
+  -- resized by hand.)
+  for _, col in pairs(cols) do
+    if col.ws == wk and not col.fixed and not col.held and col.shown then
+      col.width, col.held = col.shown, true
+    end
+  end
   local id = next_id
   next_id = next_id + 1
   cols[id] = { ws = wk, pos = pos, width = cfg.col_width, inner = cfg.default_inner,
@@ -600,10 +609,11 @@ end
 -- Columns that were never resized stretch to fill spare room; resized
 -- (fixed) columns keep the width they were given.
 local function geometry(list, aw)
+  if #list == 1 then cols[list[1].id].held = nil end
   local fixed, auto = 0, 0
   for _, c in ipairs(list) do
     local col = cols[c.id]
-    if col.fixed then fixed = fixed + col.width * aw else auto = auto + col.width * aw end
+    if col.fixed or col.held then fixed = fixed + col.width * aw else auto = auto + col.width * aw end
   end
   local scale = 1
   if auto > 0 and fixed + auto < aw then scale = (aw - fixed) / auto end
@@ -611,7 +621,8 @@ local function geometry(list, aw)
   for i, c in ipairs(list) do
     local col = cols[c.id]
     left[i] = x
-    width[i] = col.width * aw * (col.fixed and 1 or scale)
+    width[i] = col.width * aw * ((col.fixed or col.held) and 1 or scale)
+    col.shown = width[i] / aw
     x = x + width[i]
   end
   return left, width, x
