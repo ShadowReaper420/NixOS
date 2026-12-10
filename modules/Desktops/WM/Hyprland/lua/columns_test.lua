@@ -296,16 +296,17 @@ local C = placed["c3"]
 check(math.abs(C.x - 50) < 1 and math.abs(C.y - 25) < 1 and math.abs(C.w - 900) < 1 and math.abs(C.h - 450) < 1,
       string.format("main window c3 is centered at 90%% of the column (%dx%d@%d,%d)", C.w, C.h, C.x, C.y))
 local B1, B2 = placed["c1"], placed["c2"]
-local covered = B1.w * B1.h + B2.w * B2.h
-local inside = B1.x >= -1 and B2.x >= -1 and B1.x + B1.w <= 1001 and B2.x + B2.w <= 1001
-check(inside and math.abs(covered - 1000 * 500) < 1000,
-      "the other windows are tiled behind it across the whole column")
-check(#raises == nraise + 1 and raises[#raises] == "c3" and zmode["c3"] == "bottom",
-      "focused c3 goes to the bottom of the stack (drawn on top as the focused window, first in line for the mouse), once")
+check(math.abs(B1.w - 800) < 1 and math.abs(B1.h - 400) < 1 and math.abs(B2.w - 800) < 1 and math.abs(B2.h - 400) < 1,
+      "the other windows are cards at 80% of the column (c1 " .. B1.w .. "x" .. B1.h .. ")")
+check(math.abs(B1.x - 100) < 1 and math.abs(B2.x - 100) < 1, "the cards are centered behind it")
+check(math.abs(B1.y) < 1 and math.abs(B2.y + B2.h - 500) < 1,
+      string.format("c1 peeks out above (y=%d), c2 below (bottom=%d)", B1.y, B2.y + B2.h))
+check(#raises == nraise + 3 and raises[#raises] == "c3" and zmode["c3"] == "bottom",
+      "cards are stacked, then focused c3 goes to the bottom of the stack (drawn on top as the focused window, first in line for the mouse)")
 check(has("c1", "col_bg") and has("c2", "col_bg") and not has("c3", "col_bg"),
       "background windows are tagged col_bg (no_follow_mouse), the main window isn't")
 msg("refresh")
-check(#raises == nraise + 1, "no extra raise when nothing changed")
+check(#raises == nraise + 3, "no extra restacking when nothing changed")
 msg("focus u")                                       -- locked: cycles inside the column
 local main = active
 check(main ~= "c3" and math.abs(placed[main].x - 50) < 1 and math.abs(placed[main].w - 900) < 1,
@@ -325,6 +326,22 @@ check(active == "c9" and zmode[other] == "top", "focus in another column raises 
 active = other; fire("window.active", windows[other]); run_timers()
 check(zmode[other] == "bottom", "focusing it again puts it back at the bottom")
 close("c9"); msg("lock")
+open("c5"); open("c6")                               -- c6 focused, four cards behind it
+local ups, downs, far = {}, {}, {}
+for _, k in ipairs({ "c1", "c2", "c3", "c5" }) do
+  local b = placed[k]
+  if b.y < 25 then ups[#ups + 1] = b.y else downs[#downs + 1] = b.y + b.h end
+  far[k] = math.abs(b.y) < 1 or math.abs(b.y + b.h - 500) < 1
+end
+table.sort(ups); table.sort(downs)
+check(#ups == 2 and math.abs(ups[1]) < 1 and math.abs(ups[2] - 12.5) < 1,
+      "with four cards, two step out above the main window (tops " .. table.concat(ups, ", ") .. ")")
+check(#downs == 2 and math.abs(downs[1] - 487.5) < 1 and math.abs(downs[2] - 500) < 1,
+      "and two below (bottoms " .. table.concat(downs, ", ") .. ")")
+local n = #raises
+check(raises[n] == "c6" and far[raises[n - 4]] and far[raises[n - 3]] and not far[raises[n - 2]] and not far[raises[n - 1]],
+      "farthest cards are stacked first, nearest last, then the main window")
+close("c6"); close("c5")
 msg("inner next")
 local D = placed["c1"]
 check(D.y < 1 and placed["c2"].x >= 0, "inner next cycles back to dwindle")

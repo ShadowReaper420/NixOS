@@ -51,6 +51,8 @@ local cfg = {
   center_size = 0.9,                 -- center layout: main window's share of the
                                      -- column, or { w, h }
   center_offset = { 0, 0 },          -- center layout: shift of the main window, px
+  card_size    = 0.8,                -- center layout: size of the windows stacked behind
+                                     -- it (share of the column, or { w, h })
   tag_focus    = "col_focus",        -- tag on windows in the focused column
   tag_locked   = "col_locked",       -- tag on windows in the locked column
   tag_col      = "colid_",           -- prefix of the per-window column tag
@@ -212,34 +214,54 @@ register_inner("dwindle", function(ts, box, _, col, _, keys)
   if col.tree then tree_place(col.tree, box, by) end
 end)
 
+local function size_of(sz, box)
+  local fw, fh = sz, sz
+  if type(sz) == "table" then fw, fh = sz[1], sz[2] end
+  return box.w * fw, box.h * fh
+end
+
 -- Like pyprland's layout_center: the main window is big and centered (center_size
--- of the column, shifted by center_offset) on top, and the other windows are
--- tiled with dwindle behind it. Focus another window in the column (keyboard
--- or click) to bring it to the center.
+-- of the column, shifted by center_offset) on top. The other windows are
+-- stacked behind it like cards (card_size): the first half peek out above it,
+-- the rest below, each a step further out. Focus another window in the column
+-- (keyboard or click) to bring it to the center.
 register_inner("center", function(ts, box, focus, col, nominal, keys)
   if #ts == 1 then
     ts[1]:place(box)
+    col.cards = nil
     return
   end
-  local bg, bgkeys = {}, {}
-  for i, t in ipairs(ts) do
-    if i ~= focus then
-      bg[#bg + 1] = t
-      bgkeys[#bgkeys + 1] = keys[i]
-    end
-  end
-  col.center_bg = col.center_bg or {}
-  col.hint = col.hint or {}
-  col.center_bg.hint = col.hint
-  INNER.dwindle(bg, box, 1, col.center_bg, nominal, bgkeys)
-
-  local sz = cfg.center_size
-  local fw, fh = sz, sz
-  if type(sz) == "table" then fw, fh = sz[1], sz[2] end
-  local w, h = box.w * fw, box.h * fh
+  local w, h = size_of(cfg.center_size, box)
   local off = cfg.center_offset or { 0, 0 }
-  ts[focus]:place({ x = box.x + (box.w - w) / 2 + off[1], y = box.y + (box.h - h) / 2 + off[2],
-                    w = w, h = h })
+  local main = { x = box.x + (box.w - w) / 2 + off[1], y = box.y + (box.h - h) / 2 + off[2], w = w, h = h }
+
+  local bg = {}
+  for i = 1, #ts do
+    if i ~= focus then bg[#bg + 1] = i end
+  end
+  local n_up = math.floor(#bg / 2)
+  local n_down = #bg - n_up
+  local cw, ch = size_of(cfg.card_size, box)
+  local cx = main.x + (main.w - cw) / 2
+  -- each side's margin between the main window and the column edge is shared
+  -- out evenly, so the farthest card touches the edge
+  local up_step = n_up > 0 and math.max(0, main.y - box.y) / n_up or 0
+  local down_step = n_down > 0 and math.max(0, box.y + box.h - (main.y + main.h)) / n_down or 0
+  col.cards = {}                       -- farthest first: the stacking order, bottom to top
+  for k, i in ipairs(bg) do
+    local y, dist
+    if k <= n_up then
+      dist = k
+      y = main.y - dist * up_step
+    else
+      dist = k - n_up
+      y = main.y + main.h + dist * down_step - ch
+    end
+    ts[i]:place({ x = cx, y = y, w = cw, h = ch })
+    col.cards[#col.cards + 1] = { key = keys[i], dist = dist }
+  end
+  table.sort(col.cards, function(a, b) return a.dist > b.dist end)
+  ts[focus]:place(main)
 end, { on_top = true })
 
 ---------------------------------------------------------------------------
@@ -739,14 +761,24 @@ local function recalculate(ctx)
       local mode = (id == aid) and "bottom" or "top"
       -- the mouse wandering onto a background window doesn't change anything
       if last_ffm and col.bg[aid] and col.raised_mode then mode = col.raised_mode end
-      if id and (col.raised ~= id or col.raised_n ~= #c.ts or col.raised_mode ~= mode) then
-        col.raised, col.raised_n, col.raised_mode = id, #c.ts, mode
+      -- cards behind it (center layout), farthest first, so nearer ones are drawn over them
+      local order = {}
+      for _, cd in ipairs(col.cards or {}) do order[#order + 1] = cd.key end
+      local sig = table.concat(order, ",")
+      if id and (col.raised ~= id or col.raised_n ~= #c.ts or col.raised_mode ~= mode or col.raised_cards ~= sig) then
+        local restack = col.raised_cards ~= sig or col.raised ~= id
+        col.raised, col.raised_n, col.raised_mode, col.raised_cards = id, #c.ts, mode, sig
         later(function()
+          if restack then
+            for _, k in ipairs(order) do
+              pcall(hl.dispatch, hl.dsp.window.alter_zorder({ mode = "top", window = "stableid:" .. k }))
+            end
+          end
           pcall(hl.dispatch, hl.dsp.window.alter_zorder({ mode = mode, window = "stableid:" .. id }))
         end)
       end
     else
-      col.raised, col.raised_mode = nil, nil
+      col.raised, col.raised_mode, col.raised_cards = nil, nil, nil
     end
   end
 
@@ -851,7 +883,6 @@ local function layout_msg(ctx, msg)
       local j = step_in_col(d)
       if j then
         tree_swap(col, col.wins[pos_in], col.wins[j])
-        if col.center_bg then tree_swap(col.center_bg, col.wins[pos_in], col.wins[j]) end
         col.wins[pos_in], col.wins[j] = col.wins[j], col.wins[pos_in]
       end
       return true
