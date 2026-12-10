@@ -380,6 +380,7 @@ local function tagged_col(tags)
 end
 
 local applied = {}   -- stable id -> { focus, locked, col } tags currently set
+local lowered = {}                     -- center main windows kept at the bottom, by id
 local last_ffm = false  -- was the latest focus change from focus-follows-mouse?
 
 -- First time this Lua session sees a window: remember which of our tags it
@@ -773,6 +774,7 @@ local function recalculate(ctx)
       if id and (col.raised ~= id or col.raised_n ~= #c.ts or col.raised_mode ~= mode or col.raised_cards ~= sig) then
         local restack = col.raised_cards ~= sig or col.raised ~= id
         col.raised, col.raised_n, col.raised_mode, col.raised_cards = id, #c.ts, mode, sig
+        lowered[id] = (mode == "bottom") and col or nil
         later(function()
           if restack then
             for _, k in ipairs(order) do
@@ -783,6 +785,7 @@ local function recalculate(ctx)
         end)
       end
     else
+      if col.raised then lowered[col.raised] = nil end
       col.raised, col.raised_mode, col.raised_cards = nil, nil, nil
     end
   end
@@ -1000,6 +1003,18 @@ end
 local refresh_pending = false
 hl.on("window.active", function(w, reason)
   last_ffm = (math.floor(tonumber(reason) or 0) % 2) == 1
+  -- A center-layout main window kept at the bottom is only drawn on top while
+  -- it's focused. Focus can move to a workspace whose layout won't be
+  -- recalculated (another monitor), so raise it here instead of waiting.
+  local new = field(w, "stable_id")
+  for id, col in pairs(lowered) do
+    if id ~= new and not (last_ffm and col.bg and col.bg[new]) then
+      lowered[id], col.raised_mode = nil, "top"
+      later(function()
+        pcall(hl.dispatch, hl.dsp.window.alter_zorder({ mode = "top", window = "stableid:" .. id }))
+      end)
+    end
+  end
   local ws = field(w, "workspace")
   if refresh_pending or field(ws, "tiled_layout") ~= "lua:columns" then return end
   refresh_pending = true

@@ -326,6 +326,11 @@ check(active == "c9" and zmode[other] == "top", "focus in another column raises 
 active = other; fire("window.active", windows[other]); run_timers()
 check(zmode[other] == "bottom", "focusing it again puts it back at the bottom")
 close("c9"); msg("lock")
+-- focus moving to a window on another monitor (another layout) must still raise it
+active = "ext"; fire("window.active", { stable_id = "ext", workspace = { tiled_layout = "dwindle" } }, 1); run_timers()
+check(zmode[other] == "top", "focus on another monitor raises the center window over its cards")
+active = other; fire("window.active", windows[other], 1); run_timers()
+check(zmode[other] == "bottom", "and coming back lowers it again")
 open("c5"); open("c6")                               -- c6 focused, four cards behind it
 local ups, downs, far = {}, {}, {}
 for _, k in ipairs({ "c1", "c2", "c3", "c5" }) do
