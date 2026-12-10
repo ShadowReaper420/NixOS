@@ -48,9 +48,10 @@ local cfg = {
   scroll_on_hover = false,           -- also scroll when focus-follows-mouse moves to another column
   default_inner = "dwindle",
   dwindle_ratio = 0.5,
-  center_size = 0.9,                 -- center layout: main window's share of the
-                                     -- column, or { w, h }
+  center_size = 1.0,                 -- center layout: main window's share of the column
+                                     -- width; its height fills what the cards leave
   center_offset = { 0, 0 },          -- center layout: shift of the main window, px
+  card_gap     = 16,                 -- center layout: px between the edges of stacked cards
   card_size    = 0.8,                -- center layout: size of the windows stacked behind
                                      -- it (share of the column, or { w, h })
   tag_focus    = "col_focus",        -- tag on windows in the focused column
@@ -220,10 +221,11 @@ local function size_of(sz, box)
   return box.w * fw, box.h * fh
 end
 
--- Like pyprland's layout_center: the main window is big and centered (center_size
--- of the column, shifted by center_offset) on top. The other windows are
--- stacked behind it like cards (card_size): the first half peek out above it,
--- the rest below, each a step further out. Focus another window in the column
+-- Like pyprland's layout_center: the main window is big and centered on top
+-- (center_size of the column width, shifted by center_offset). The other
+-- windows are stacked behind it like cards (card_size): the first half peek
+-- out above it, the rest below, each card_gap px further out, and the main
+-- window's height fills the rest. Focus another window in the column
 -- (keyboard or click) to bring it to the center.
 register_inner("center", function(ts, box, focus, col, nominal, keys)
   if #ts == 1 then
@@ -231,10 +233,6 @@ register_inner("center", function(ts, box, focus, col, nominal, keys)
     col.cards = nil
     return
   end
-  local w, h = size_of(cfg.center_size, box)
-  local off = cfg.center_offset or { 0, 0 }
-  local main = { x = box.x + (box.w - w) / 2 + off[1], y = box.y + (box.h - h) / 2 + off[2], w = w, h = h }
-
   local bg = {}
   for i = 1, #ts do
     if i ~= focus then bg[#bg + 1] = i end
@@ -242,11 +240,18 @@ register_inner("center", function(ts, box, focus, col, nominal, keys)
   local n_up = math.floor(#bg / 2)
   local n_down = #bg - n_up
   local cw, ch = size_of(cfg.card_size, box)
+  -- the cards' strips, at most a third of the column on each side
+  local gap = cfg.card_gap or 16
+  local up_step = n_up > 0 and math.min(gap, box.h / 3 / n_up) or 0
+  local down_step = n_down > 0 and math.min(gap, box.h / 3 / n_down) or 0
+
+  local fw = type(cfg.center_size) == "table" and cfg.center_size[1] or cfg.center_size
+  local w = box.w * fw
+  local off = cfg.center_offset or { 0, 0 }
+  local top, bottom = n_up * up_step, n_down * down_step
+  local main = { x = box.x + (box.w - w) / 2 + off[1], y = box.y + top + off[2],
+                 w = w, h = box.h - top - bottom }
   local cx = main.x + (main.w - cw) / 2
-  -- each side's margin between the main window and the column edge is shared
-  -- out evenly, so the farthest card touches the edge
-  local up_step = n_up > 0 and math.max(0, main.y - box.y) / n_up or 0
-  local down_step = n_down > 0 and math.max(0, box.y + box.h - (main.y + main.h)) / n_down or 0
   col.cards = {}                       -- farthest first: the stacking order, bottom to top
   for k, i in ipairs(bg) do
     local y, dist

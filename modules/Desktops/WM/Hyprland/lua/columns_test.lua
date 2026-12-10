@@ -293,14 +293,14 @@ open("c1"); msg("lock"); open("c2"); open("c3")    -- c3 focused, lone locked co
 local nraise = #raises
 msg("inner center")
 local C = placed["c3"]
-check(math.abs(C.x - 50) < 1 and math.abs(C.y - 25) < 1 and math.abs(C.w - 900) < 1 and math.abs(C.h - 450) < 1,
-      string.format("main window c3 is centered at 90%% of the column (%dx%d@%d,%d)", C.w, C.h, C.x, C.y))
+check(math.abs(C.x) < 1 and math.abs(C.y - 16) < 1 and math.abs(C.w - 1000) < 1 and math.abs(C.h - 468) < 1,
+      string.format("main window c3 fills the column but a 16px strip above and below (%dx%d@%d,%d)", C.w, C.h, C.x, C.y))
 local B1, B2 = placed["c1"], placed["c2"]
 check(math.abs(B1.w - 800) < 1 and math.abs(B1.h - 400) < 1 and math.abs(B2.w - 800) < 1 and math.abs(B2.h - 400) < 1,
       "the other windows are cards at 80% of the column (c1 " .. B1.w .. "x" .. B1.h .. ")")
 check(math.abs(B1.x - 100) < 1 and math.abs(B2.x - 100) < 1, "the cards are centered behind it")
 check(math.abs(B1.y) < 1 and math.abs(B2.y + B2.h - 500) < 1,
-      string.format("c1 peeks out above (y=%d), c2 below (bottom=%d)", B1.y, B2.y + B2.h))
+      string.format("c1 peeks out 16px above (y=%d), c2 16px below (bottom=%d)", B1.y, B2.y + B2.h))
 check(#raises == nraise + 3 and raises[#raises] == "c3" and zmode["c3"] == "bottom",
       "cards are stacked, then focused c3 goes to the bottom of the stack (drawn on top as the focused window, first in line for the mouse)")
 check(has("c1", "col_bg") and has("c2", "col_bg") and not has("c3", "col_bg"),
@@ -309,18 +309,18 @@ msg("refresh")
 check(#raises == nraise + 3, "no extra restacking when nothing changed")
 msg("focus u")                                       -- locked: cycles inside the column
 local main = active
-check(main ~= "c3" and math.abs(placed[main].x - 50) < 1 and math.abs(placed[main].w - 900) < 1,
+check(main ~= "c3" and math.abs(placed[main].y - 16) < 1 and math.abs(placed[main].w - 1000) < 1,
       "keyboard focus brings " .. main .. " to the center")
 check(raises[#raises] == main and zmode[main] == "bottom", main .. " is restacked the same way")
 check(not has(main, "col_bg") and has("c3", "col_bg"), "col_bg moves off the new main window and onto c3")
 local before = #raises
 local other = (main == "c1") and "c2" or "c1"
 active = other; fire("window.active", windows[other], 1); run_timers()   -- focus-follows-mouse
-check(math.abs(placed[main].x - 50) < 1 and #raises == before,
+check(math.abs(placed[main].y - 16) < 1 and #raises == before,
       "focus-follows-mouse onto " .. other .. " does not re-center or raise")
 check(has(other, "col_bg") and not has(main, "col_bg"), "focus-follows-mouse leaves the col_bg tags alone")
 active = other; fire("window.active", windows[other], 16); run_timers()  -- click
-check(math.abs(placed[other].x - 50) < 1 and raises[#raises] == other, "clicking " .. other .. " centers and restacks it")
+check(math.abs(placed[other].y - 16) < 1 and raises[#raises] == other, "clicking " .. other .. " centers and restacks it")
 open("c9"); msg("unlock"); msg("expel")              -- c9 into its own column
 check(active == "c9" and zmode[other] == "top", "focus in another column raises the center window over its background")
 active = other; fire("window.active", windows[other]); run_timers()
@@ -334,9 +334,9 @@ for _, k in ipairs({ "c1", "c2", "c3", "c5" }) do
   far[k] = math.abs(b.y) < 1 or math.abs(b.y + b.h - 500) < 1
 end
 table.sort(ups); table.sort(downs)
-check(#ups == 2 and math.abs(ups[1]) < 1 and math.abs(ups[2] - 12.5) < 1,
-      "with four cards, two step out above the main window (tops " .. table.concat(ups, ", ") .. ")")
-check(#downs == 2 and math.abs(downs[1] - 487.5) < 1 and math.abs(downs[2] - 500) < 1,
+check(#ups == 2 and math.abs(ups[1]) < 1 and math.abs(ups[2] - 16) < 1 and math.abs(placed["c6"].y - 32) < 1,
+      "with four cards, two step out above the main window 16px apart (tops " .. table.concat(ups, ", ") .. ")")
+check(#downs == 2 and math.abs(downs[1] - 484) < 1 and math.abs(downs[2] - 500) < 1 and math.abs(placed["c6"].h - 436) < 1,
       "and two below (bottoms " .. table.concat(downs, ", ") .. ")")
 local n = #raises
 check(raises[n] == "c6" and far[raises[n - 4]] and far[raises[n - 3]] and not far[raises[n - 2]] and not far[raises[n - 1]],
