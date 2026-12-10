@@ -1,32 +1,22 @@
-{den, inputs, ... }: {
-
+{
+  den,
+  inputs,
+  ...
+}: {
   flake-file = {
-
     inputs = {
       amethyst.url = "github:ChrisDKN/Amethyst-Mod-Manager";
-
-
     };
-
-
   };
 
-  
   den.aspects.gaming = {
-
-    
-    
     includes = [
-     (den.batteries.unfree ["steam" "steam-unwrapped" "vintagestory" "7zz" "uasm" "unrar" ])
-     (den.batteries.insecure ["nexusmods-app-unfree-0.21.1" ])
+      (den.batteries.unfree ["steam" "steam-unwrapped" "vintagestory" "7zz" "uasm" "unrar"])
+      (den.batteries.insecure ["nexusmods-app-unfree-0.21.1"])
     ];
 
     nixos = {pkgs, ...}: {
-
-      
-      environment.systemPackages = 
-
-      ( with pkgs; [
+      environment.systemPackages = (with pkgs; [
         bottles
         steamtinkerlaunch
         openmw
@@ -35,12 +25,12 @@
         gamescope
         lutris
         protonup-qt
-        xivlauncher  
+        xivlauncher
         ryubing
         quantframe
         eden
         vintagestory
-        nexusmods-app-unfree   
+        #nexusmods-app-unfree
         heroic-unwrapped
         umu-launcher
         prismlauncher
@@ -49,7 +39,6 @@
         inputs.amethyst.packages.${pkgs.stdenv.hostPlatform.system}.default
         satisfactorymodmanager
         xxhash
-        
       ]);
 
       programs.steam = {
@@ -67,5 +56,4 @@
       };
     };
   };
-
 }
