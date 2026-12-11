@@ -194,6 +194,21 @@
 
       windowShadeSo = "${windowShadePlugin}/lib/HyprWindowShade.so";
 
+      # The close shader's own length (its "// @duration"), in ms. The columns
+      # layout holds the view still for this long after a close, so the
+      # animation isn't cut short by the view scrolling to the next window.
+      closeShaderSrc =
+        let local = ./shaders + "/${windowShade.close}_close.glsl"; in
+        if builtins.pathExists local then local
+        else "${inputs.hyprland-shaders}/shaders/close/${windowShade.close}_close.glsl";
+      closeDurationMs =
+        let
+          found = lib.findFirst (m: m != null) null
+            (map (builtins.match ".*@duration[[:space:]]+([0-9.]+).*")
+              (lib.splitString "\n" (builtins.readFile closeShaderSrc)));
+        in
+        if found == null then 0 else builtins.floor (builtins.fromJSON (builtins.head found) * 1000);
+
       columnFramesPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pycairo ]);
 
       # Draws a frame around each column of lua/columns.lua (see column-frames.py).
@@ -660,6 +675,8 @@
 
           # Registers the "columns" layout (general.layout = "lua:columns").
           "05-columns" = builtins.readFile ./lua/columns.lua;
+          # Layout settings that come from elsewhere in the config (loads first).
+          "04-columns-cfg" = "COLUMNS_CFG = { close_hold = ${toString closeDurationMs} }\n";
 
 
           "10-workspaces" = ''
