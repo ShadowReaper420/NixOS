@@ -12,6 +12,7 @@
       den.aspects.fluorine
       den.aspects.pihole
       den.aspects.sops
+      den.aspects.distrobox
       den.aspects.gaming
       den.aspects.utils
       den.aspects.emacs
