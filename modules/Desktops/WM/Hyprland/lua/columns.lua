@@ -51,6 +51,7 @@ local cfg = {
                                      -- (Hyprland.nix sets it from the close shader's @duration)
   default_inner = "dwindle",
   dwindle_ratio = 0.5,
+  master_ratio = 0.6,                -- master layout: the master window's share of the column
   center_size = 1.0,                 -- center layout: main window's share of the column
                                      -- width; its height fills what the cards leave
   center_offset = { 0, 0 },          -- center layout: shift of the main window, px
@@ -271,6 +272,34 @@ register_inner("center", function(ts, box, focus, col, nominal, keys)
   table.sort(col.cards, function(a, b) return a.dist > b.dist end)
   ts[focus]:place(main)
 end, { on_top = true })
+
+-- Master-stack, like Hyprland's master layout: the column's first window is
+-- the master (master_ratio of the column), the others share the rest evenly.
+-- In a wide column the master is on the left and the stack beside it; in a
+-- tall one the master is on top. The "master" message makes the focused
+-- window the master.
+register_inner("master", function(ts, box)
+  if #ts == 1 then
+    ts[1]:place(box)
+    return
+  end
+  local n = #ts - 1
+  if box.w >= box.h then
+    local mw = box.w * cfg.master_ratio
+    ts[1]:place({ x = box.x, y = box.y, w = mw, h = box.h })
+    for i = 2, #ts do
+      local h = box.h / n
+      ts[i]:place({ x = box.x + mw, y = box.y + (i - 2) * h, w = box.w - mw, h = h })
+    end
+  else
+    local mh = box.h * cfg.master_ratio
+    ts[1]:place({ x = box.x, y = box.y, w = box.w, h = mh })
+    for i = 2, #ts do
+      local w = box.w / n
+      ts[i]:place({ x = box.x + (i - 2) * w, y = box.y + mh, w = w, h = box.h - mh })
+    end
+  end
+end)
 
 ---------------------------------------------------------------------------
 -- State
@@ -963,6 +992,13 @@ local function layout_msg(ctx, msg)
     table.insert(cols[cid].wins, key)
     for _, id in ipairs(ids_of(hl.get_active_window())) do win_col[id] = cid end
     touch(cid, key)
+    return true
+
+  elseif cmd == "master" then
+    -- the focused window becomes the column's first, i.e. the master
+    if not aid or pos_in == 1 then return true end
+    local key = table.remove(col.wins, pos_in)
+    table.insert(col.wins, 1, key)
     return true
 
   elseif cmd == "swapcol" then

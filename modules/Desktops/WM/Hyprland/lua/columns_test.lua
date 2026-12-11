@@ -533,6 +533,30 @@ active = "h4"; fire("window.active", windows["h4"]); run_timers()      -- keyboa
 check(h4x + placed["h4"].w > 1000 and px("h4") + placed["h4"].w <= 1000, "keyboard focus inside a hovered column brings it on screen (h4 " .. h4x .. " -> " .. px("h4") .. ")")
 close("h4"); close("h3"); close("h2"); close("h1")
 
+print("master inner layout: master beside an evenly split stack")
+-- (frames are on here, so a multi-window column is inset by frame_padding = 8)
+local P, BW, BH = 8, 984, 484
+local function near(a, b) return math.abs(a - b) < 1 end
+open("ma"); msg("colresize 1.0"); msg("lock"); open("mb"); open("mc")
+msg("inner master")
+local A, B, C = placed["ma"], placed["mb"], placed["mc"]
+check(near(A.x, P) and near(A.w, BW * 0.6) and near(A.h, BH),
+      string.format("ma is the master on the left at 60%% (%.1fx%.1f@%.1f)", A.w, A.h, A.x))
+check(near(B.x, P + BW * 0.6) and near(C.x, B.x) and near(B.w, BW * 0.4)
+      and near(B.h, BH / 2) and near(C.h, BH / 2) and near(C.y, P + BH / 2),
+      "mb and mc share the stack beside it, one above the other")
+open("md")
+check(near(placed["ma"].w, BW * 0.6) and near(placed["md"].h, BH / 3),
+      "a new window joins the stack, the master keeps its size")
+active = "mc"; fire("window.active", windows["mc"]); run_timers()
+msg("master")
+check(near(placed["mc"].x, P) and near(placed["mc"].w, BW * 0.6) and near(placed["ma"].x, P + BW * 0.6),
+      "master makes the focused window the master; the old one joins the stack")
+msg("colresize 0.3")
+check(near(placed["mc"].w, 300 - 2 * P) and near(placed["mc"].h, BH * 0.6),
+      string.format("in a narrow column the master goes on top (%.1fx%.1f)", placed["mc"].w, placed["mc"].h))
+msg("unlock"); close("md"); close("mc"); close("mb"); close("ma")
+
 print("arrow focus reaches side-by-side windows inside a column first")
 open("s1"); msg("lock"); open("s2"); msg("lock")   -- column 1: s1 | s2 (side by side)
 open("s3")                                         -- column 2

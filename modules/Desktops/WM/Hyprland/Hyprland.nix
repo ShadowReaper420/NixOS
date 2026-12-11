@@ -441,6 +441,7 @@
             (bind "SUPER + comma"      ''hl.dsp.layout("expel")'')
             (bind "SUPER + C"          ''hl.dsp.layout("lock")'')
             (bind "SUPER + SHIFT + C"  ''hl.dsp.layout("inner next")'')
+            (bind "SUPER + SHIFT + RETURN" ''hl.dsp.layout("master")'')  # master layout: focused window becomes the master
             (bind "SUPER + CTRL + left"  ''hl.dsp.layout("movewin l")'')
             (bind "SUPER + CTRL + right" ''hl.dsp.layout("movewin r")'')
             (bind "SUPER + ALT + left"   ''hl.dsp.layout("focuscol l")'')
