@@ -471,8 +471,8 @@
             (bind "SUPER + A"          ''hl.dsp.exec_cmd("~/.config/rofi/launchers/type-6/launcher.sh")'')
             (bind "SUPER + E"           ''hl.dsp.exec_cmd("App_Menu")'')
             (bind "SUPER + Q"          "hl.dsp.window.close()")
-            (bind "SUPER + P"          ''hl.dsp.exec_cmd("hyprshot -m region --clipboard-only")'' )
-            (bind "SUPER + SHIFT + P"  ''hl.dsp.exec_cmd("hyprshot -m window --clipboard-only")'' )
+            (bind "SUPER + P"          ''hl.dsp.exec_cmd("hyprshot -m region --freeze --clipboard-only")'' )
+            (bind "SUPER + SHIFT + P"  ''hl.dsp.exec_cmd("hyprshot -m window --freeze --clipboard-only")'' )
 
 
 
