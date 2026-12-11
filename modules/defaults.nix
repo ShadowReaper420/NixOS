@@ -1,4 +1,4 @@
-{ lib, den, pkgs, ... }:
+{ lib, den, pkgs, inputs, ... }:
 {
   # enable hm by default
   den.schema.user.classes = lib.mkDefault [ "homeManager" ];
@@ -21,6 +21,19 @@
 
 
     nixos = {
+      # pkgs.stable.<name> installs a package from the stable release
+      # (nixpkgs-stable in dendritic.nix) instead of unstable, e.g.
+      #   environment.systemPackages = [ pkgs.stable.blender ];
+      # It shares this system's nixpkgs settings, so unfree rules still apply.
+      nixpkgs.overlays = [
+        (final: prev: {
+          stable = import inputs.nixpkgs-stable {
+            inherit (prev.stdenv.hostPlatform) system;
+            inherit (prev) config;
+          };
+        })
+      ];
+
 
       fileSystems."/boot" =
         { device = "/dev/disk/by-uuid/2C02-C14E";
