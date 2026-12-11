@@ -397,7 +397,31 @@
 
 
             (bind "SUPER + S" ''hl.dsp.exec_cmd("Scratchpad_Menu")'')
-            (bind "SUPER + SHIFT + S"  ''hl.dsp.window.move({ workspace = "special:stash" })'')
+            # Stash toggle: sends the focused window to special:stash, or, when
+            # it's already there, back to the workspace it came from (or the
+            # monitor's current one, if that's no longer known, e.g. after a reload).
+            (bind "SUPER + SHIFT + S" ''
+              function()
+                local w = hl.get_active_window()
+                if not w then return end
+                _G.stash_origin = _G.stash_origin or {}
+                local id = w.stable_id
+                local ws = w.workspace
+                if ws and ws.name == "special:stash" then
+                  local back = _G.stash_origin[id]
+                  if not back and w.monitor and w.monitor.active_workspace then
+                    back = tostring(w.monitor.active_workspace.id)
+                  end
+                  _G.stash_origin[id] = nil
+                  if back then
+                    hl.dispatch(hl.dsp.window.move({ workspace = back, window = "stableid:" .. id }))
+                  end
+                else
+                  _G.stash_origin[id] = ws and tostring(ws.id)
+                  hl.dispatch(hl.dsp.window.move({ workspace = "special:stash", follow = false }))
+                end
+              end
+            '')
 
             (bind "SUPER + W"          ''hl.dsp.window.float({ action = "toggle" })'')
             (bind "ALT + Return"       ''hl.dsp.window.fullscreen({ mode = "fullscreen" })'')
