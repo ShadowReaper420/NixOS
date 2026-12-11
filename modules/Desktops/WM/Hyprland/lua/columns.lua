@@ -143,7 +143,7 @@ end
 -- Insert key by splitting the leaf of `near` (the window that was focused when
 -- it opened), or the last leaf. The split goes along the longer side of that
 -- leaf's box on screen right now, and is then kept.
-local function tree_insert(st, key, near, box)
+local function tree_insert(st, key, near, box, dir)
   if not st.tree then
     st.tree = { leaf = key }
     return
@@ -158,6 +158,9 @@ local function tree_insert(st, key, near, box)
   node.leaf = nil
   node.a, node.b = { leaf = target }, { leaf = key }
   node.side, node.ratio = b.w >= b.h, cfg.dwindle_ratio
+  -- a window dropped on the top or bottom half goes above or below it
+  if dir == "above" then node.a, node.b, node.side = node.b, node.a, false
+  elseif dir == "below" then node.side = false end
 end
 
 -- Remove key; its sibling takes over the parent's space.
@@ -192,10 +195,11 @@ local function tree_sync(st, keys, box)
   st.hint = st.hint or {}
   for _, k in ipairs(keys) do
     if not have[k] then
-      tree_insert(st, k, st.hint[k], box)
+      tree_insert(st, k, st.hint[k], box, st.hint_dir and st.hint_dir[k])
       have[k] = true
     end
     st.hint[k] = nil
+    if st.hint_dir then st.hint_dir[k] = nil end
   end
 end
 
@@ -510,9 +514,44 @@ local function build(ctx)
     end
   end
 
+  -- A tiled window that was dragged comes back here (Hyprland floats it for
+  -- the drag). If it was dropped well away from where it was and the cursor
+  -- is over another window, it joins that window's column: above it if
+  -- dropped on its top half, below if on its bottom half.
+  local function dropped_on(f)
+    local key = f.ids[1]
+    local was = key and boxes[key]
+    local at = field(f.t.window, "at")
+    if not (was and at and hl.get_cursor_pos) then return nil end
+    if math.abs(field(at, "x") - was.x) + math.abs(field(at, "y") - was.y) < 40 then return nil end
+    local ok, cur = pcall(hl.get_cursor_pos)
+    if not ok or not cur then return nil end
+    local cx, cy = field(cur, "x"), field(cur, "y")
+    for k, b in pairs(boxes) do
+      local cid = win_col[k]
+      if k ~= key and cid and cols[cid] and cols[cid].ws == wk and index_of(cols[cid].wins, k)
+         and cx >= b.x and cx < b.x + b.w and cy >= b.y and cy < b.y + b.h then
+        return cid, k, (cy < b.y + b.h / 2) and "above" or "below"
+      end
+    end
+  end
+
   -- New windows: back into the column their colid tag names (after a reload),
   -- else into the locked column, else a new column after the focused one.
   for _, f in ipairs(fresh) do
+    local dcid, onto, dir = dropped_on(f)
+    if dcid then
+      local c = cols[dcid]
+      local key = f.ids[1]
+      local at = index_of(c.wins, onto)
+      table.insert(c.wins, (dir == "above") and at or at + 1, key)
+      c.hint = c.hint or {}; c.hint[key] = onto
+      c.hint_dir = c.hint_dir or {}; c.hint_dir[key] = dir
+      for _, id in ipairs(f.ids) do win_col[id] = dcid end
+      per[dcid] = per[dcid] or {}
+      table.insert(per[dcid], { t = f.t, key = key })
+      touch(dcid, key)
+    else
     local list = sorted_cols(wk)
     local cid
     local restore = tagged_col(f.tags)
@@ -548,6 +587,7 @@ local function build(ctx)
     per[cid] = per[cid] or {}
     table.insert(per[cid], { t = f.t, key = key })
     touch(cid, key)
+    end
   end
 
   -- Drop windows that left, and columns that became empty.

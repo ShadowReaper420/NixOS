@@ -38,6 +38,7 @@ hl = {
   end,
   get_active_window = function() return active and windows[active] or nil end,
   get_loaded_plugins = function() return PLUGINS or { { name = "HyprWindowShade" } } end,
+  get_cursor_pos = function() return CURSOR end,
   get_monitors = function() return { MON } end,
   get_windows = function()
     local list = {}
@@ -566,6 +567,44 @@ msg("colresize 0.3")
 check(near(placed["mc"].w, 300 - 2 * P) and near(placed["mc"].h, BH * 0.6),
       string.format("in a narrow column the master goes on top (%.1fx%.1f)", placed["mc"].w, placed["mc"].h))
 msg("unlock"); close("md"); close("mc"); close("mb"); close("ma")
+
+print("dragging a window onto another one's top or bottom half joins its column")
+-- Hyprland floats a tiled window while it's dragged (it leaves the layout) and
+-- tiles it again on drop; by then it sits where it was dropped.
+-- onto: the window to drop on (aimed at once the others have reflowed),
+-- part: "top" or "bottom" half, or nil for an empty spot
+local function drag(id, onto, part)
+  for i, k in ipairs(order) do if k == id then table.remove(order, i) end end
+  recalc(); run_timers()
+  local x, y = 5000, 5000
+  if onto then
+    local B = placed[onto]
+    x = B.x + B.w / 2
+    y = (part == "top") and (B.y + B.h * 0.25) or (B.y + B.h * 0.75)
+  end
+  windows[id].at = { x = x - 10, y = y - 10 }; CURSOR = { x = x, y = y }
+  table.insert(order, id)
+  recalc(); active = id; fire("window.active", windows[id]); run_timers()
+  windows[id].at = nil; CURSOR = nil
+end
+COLUMNS_HOLD_TEST = nil
+open("da"); open("db"); open("dc")                -- da | db | dc
+local function col(id) for k, v in pairs(tags[id] or {}) do local n = k:match("^colid_(%d+)$"); if n and v then return n end end end
+drag("dc", "da", "bottom")
+check(col("dc") == col("da") and placed["dc"].y > placed["da"].y,
+      "dropped on da's bottom half: dc joins da's column, below it")
+check(math.abs(placed["dc"].x - placed["da"].x) < 1, "stacked one over the other, not side by side")
+drag("db", "da", "top")
+check(col("db") == col("da") and placed["db"].y < placed["da"].y,
+      "dropped on da's top half: db goes above it")
+local before = col("db")
+drag("db")                                        -- dropped over nothing
+check(col("db") == before, "dropped over no window: it goes back to its own column")
+CURSOR = { x = placed["da"].x + 5, y = placed["da"].y + 5 }
+open("dn")                                        -- a new window, cursor over da
+check(col("dn") ~= col("da"), "a newly opened window isn't affected by where the cursor is")
+CURSOR = nil
+close("dn"); close("db"); close("dc"); close("da")
 
 print("arrow focus reaches side-by-side windows inside a column first")
 open("s1"); msg("lock"); open("s2"); msg("lock")   -- column 1: s1 | s2 (side by side)
