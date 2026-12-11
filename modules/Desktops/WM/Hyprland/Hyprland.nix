@@ -446,6 +446,13 @@
             (bind "SUPER + ALT + C"    ''hl.dsp.layout("inner center")'')
             (bind "SUPER + ALT + M"    ''hl.dsp.layout("inner master")'')
             (bind "SUPER + SHIFT + RETURN" ''hl.dsp.layout("master")'')  # master layout: focused window becomes the master
+            # Groups (tabs): several windows in one tile, with a tab bar
+            (bind "SUPER + G"          ''hl.dsp.group.toggle()'')                        # make / break a group
+            (bind "SUPER + SHIFT + G"  ''hl.dsp.window.move({ out_of_group = true })'')  # pull this window out
+            (bind "SUPER + Tab"        ''hl.dsp.group.next()'')
+            (bind "SUPER + SHIFT + Tab" ''hl.dsp.group.prev()'')
+            (bind "SUPER + CTRL + SHIFT + left"  ''hl.dsp.window.move({ into_group = "l" })'')  # into the group beside it
+            (bind "SUPER + CTRL + SHIFT + right" ''hl.dsp.window.move({ into_group = "r" })'')
             (bind "SUPER + CTRL + left"  ''hl.dsp.layout("movewin l")'')
             (bind "SUPER + CTRL + right" ''hl.dsp.layout("movewin r")'')
             (bind "SUPER + ALT + left"   ''hl.dsp.layout("focuscol l")'')
