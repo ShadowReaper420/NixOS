@@ -15,6 +15,14 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    hyprland-shaders = {
+      flake = false;
+      url = "github:jbuck95/Hyprland-Shader";
+    };
+    hyprwindowshade = {
+      flake = false;
+      url = "github:ManofJELLO/HyprWindowShade";
+    };
     hyprland.url = "github:hyprwm/Hyprland";
     import-tree.url = "github:denful/import-tree";
     luciole.url = "github:noctalia-dev/luciole";

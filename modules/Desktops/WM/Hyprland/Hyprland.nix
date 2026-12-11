@@ -20,6 +20,16 @@
         #inputs.nixpkgs.follows = "nixpkgs";
       };
 
+      # Window open/close shader animations (see windowShade below)
+      hyprwindowshade = {
+        url = "github:ManofJELLO/HyprWindowShade";
+        flake = false;
+      };
+      hyprland-shaders = {
+        url = "github:jbuck95/Hyprland-Shader";
+        flake = false;
+      };
+
 
     };
 
@@ -141,6 +151,64 @@
 
       hyprctl = "${inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland}/bin/hyprctl";
 
+      # ── Window open/close shader animations (HyprWindowShade plugin) ──
+      # autoload: load the plugin at every login. Leave it off until
+      # `hyprwindowshade-load` has run cleanly by hand for a while: a plugin
+      # that crashes at load takes the session down with it.
+      # open/close: a shader from shaders/ here (hexagon) or from the
+      # jbuck95/Hyprland-Shader collection (e.g. "smoke", "fire", "dissolve").
+      windowShade = {
+        autoload = false;
+        open     = "hexagon";
+        close    = "hexagon";
+      };
+
+      hyprPkg = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+
+      # Built with Hyprland's own stdenv and inputs, so it always matches the
+      # compositor it's loaded into.
+      windowShadePlugin = hyprPkg.stdenv.mkDerivation {
+        pname = "hyprwindowshade";
+        version = inputs.hyprwindowshade.shortRev or "git";
+        src = inputs.hyprwindowshade;
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ hyprPkg ] ++ hyprPkg.buildInputs;
+        # Newer Hyprland rounds each corner separately; the plugin still
+        # reads a single radius. (No-op once upstream catches up.)
+        postPatch = ''
+          substituteInPlace Hooks.cpp --replace-quiet \
+            "(float)elem->m_data.round;" "elem->m_data.round.max();"
+        '';
+        installPhase = ''
+          install -Dm755 HyprWindowShade.so $out/lib/HyprWindowShade.so
+        '';
+      };
+
+      windowShaders = pkgs.runCommand "hypr-window-shaders" { } ''
+        mkdir -p $out
+        cp -r ${inputs.hyprland-shaders}/shaders/. $out/
+        chmod -R u+w $out
+        cp ${./shaders}/*_open.glsl $out/open/
+        cp ${./shaders}/*_close.glsl $out/close/
+      '';
+
+      windowShadeSo = "${windowShadePlugin}/lib/HyprWindowShade.so";
+
+      # The close shader's own length (its "// @duration"), in ms. The columns
+      # layout holds the view still for this long after a close, so the
+      # animation isn't cut short by the view scrolling to the next window.
+      closeShaderSrc =
+        let local = ./shaders + "/${windowShade.close}_close.glsl"; in
+        if builtins.pathExists local then local
+        else "${inputs.hyprland-shaders}/shaders/close/${windowShade.close}_close.glsl";
+      closeDurationMs =
+        let
+          found = lib.findFirst (m: m != null) null
+            (map (builtins.match ".*@duration[[:space:]]+([0-9.]+).*")
+              (lib.splitString "\n" (builtins.readFile closeShaderSrc)));
+        in
+        if found == null then 0 else builtins.floor (builtins.fromJSON (builtins.head found) * 1000);
+
       columnFramesPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ps.pycairo ]);
 
       # Draws a frame around each column of lua/columns.lua (see column-frames.py).
@@ -188,6 +256,17 @@
 
     in
     {
+      # Load or unload HyprWindowShade in the running session (see windowShade).
+      # A reload afterwards re-applies the rules to windows that are already open.
+      home.packages = [
+        (pkgs.writeShellScriptBin "hyprwindowshade-load" ''
+          ${hyprctl} plugin load ${windowShadeSo} && ${hyprctl} reload
+        '')
+        (pkgs.writeShellScriptBin "hyprwindowshade-unload" ''
+          ${hyprctl} plugin unload ${windowShadeSo}
+        '')
+      ];
+
 
       systemd.user.services.hypr-column-frames = {
         Unit = {
@@ -321,6 +400,7 @@
               hl.exec_cmd("kitty --class scratch-term")
               hl.exec_cmd("systemctl --user start hyprpolkitagent")
               hl.exec_cmd("${pkgs.kdePackages.kwallet-pam}/libexec/pam_kwallet_init")
+              ${lib.optionalString windowShade.autoload ''hl.exec_cmd("${hyprctl} plugin load ${windowShadeSo}")''}
               end
 
             '' )]; }
@@ -450,6 +530,19 @@
           ];
 
           window_rule = [
+            # Open/close shaders for every window. "_default" lets a more specific
+            # rule (+shader_open:/+shader_close:) override them per app. Harmless
+            # while the plugin isn't loaded.
+            {
+              name = "shade-open";
+              match.class = ".*";
+              tag = "+shader_open_default:${windowShaders}/open/${windowShade.open}_open.glsl";
+            }
+            {
+              name = "shade-close";
+              match.class = ".*";
+              tag = "+shader_close_default:${windowShaders}/close/${windowShade.close}_close.glsl";
+            }
             # Column colours for lua/columns.lua: windows in the focused column
             # are tagged col_focus. The locked column is shown by the
             # hypr-column-frames overlay instead of a border colour.
@@ -582,6 +675,8 @@
 
           # Registers the "columns" layout (general.layout = "lua:columns").
           "05-columns" = builtins.readFile ./lua/columns.lua;
+          # Layout settings that come from elsewhere in the config (loads first).
+          "04-columns-cfg" = "COLUMNS_CFG = { close_hold = ${toString closeDurationMs} }\n";
 
 
           "10-workspaces" = ''

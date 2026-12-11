@@ -4,7 +4,7 @@
 local LAYOUT = arg[1]
 
 local WS = { id = 1, tiled_layout = "lua:columns" }
-COLUMNS_CFG = { frames = false }   -- most checks use exact geometry; frames get their own section
+COLUMNS_CFG = { frames = false, close_hold = 1000 }   -- most checks use exact geometry; frames get their own section
 local MON = { name = "DP-2", x = 0, y = 0, active_workspace = WS, active_special_workspace = nil }
 local AREA = { x = 0, y = 0, w = 1000, h = 500 }
 local windows, order, placed, tags = {}, {}, {}, {}
@@ -34,7 +34,7 @@ hl = {
   on = function(ev, f) handlers[ev] = handlers[ev] or {}; table.insert(handlers[ev], f) end,
   timer = function(f, opts)
     assert(opts.type == "oneshot" and opts.timeout > 0, "bad timer opts")
-    table.insert(timers, f)
+    table.insert(timers, { f = f, long = opts.timeout > 1 })
   end,
   get_active_window = function() return active and windows[active] or nil end,
   get_monitors = function() return { MON } end,
@@ -79,10 +79,14 @@ hl = {
   end,
 }
 
-local function run_timers()
+-- Runs the next-tick timers; with all = true, also the ones set for later.
+local function run_timers(all)
   local n = 0
-  while #timers > 0 do
-    local f = table.remove(timers, 1); f(); n = n + 1
+  while true do
+    local i
+    for k, t in ipairs(timers) do if all or not t.long then i = k; break end end
+    if not i then break end
+    local t = table.remove(timers, i); t.f(); n = n + 1
     assert(n < 1000, "timer loop")
   end
 end
@@ -95,13 +99,15 @@ local function open(id)
   run_timers()
 end
 
-local function close(id)
+local function close(id, next_active)
+  fire("window.close", windows[id])
   for i, x in ipairs(order) do if x == id then table.remove(order, i) end end
   windows[id], placed[id], tags[id] = nil, nil, nil
   recalc()
   fire("window.destroy")
-  if active == id then active = order[#order]; if active then fire("window.active", windows[active]) end end
+  if active == id then active = next_active or order[#order]; if active then fire("window.active", windows[active]) end end
   run_timers()
+  if not COLUMNS_HOLD_TEST then run_timers(true) end   -- let the close animation finish
 end
 
 local function msg(m)
@@ -138,6 +144,21 @@ check(placed["n1"].w == 1000 and px("n1") == 0, "left alone again, n1 fills the 
 msg("colresize 0.5"); open("n4"); close("n4")
 check(placed["n1"].w == 500, "but a width set by hand stays when it's alone (" .. placed["n1"].w .. ")")
 close("n1")
+
+print("closing a window holds the view still for the close animation")
+COLUMNS_HOLD_TEST = true
+open("q1"); open("q2"); open("q3"); open("q4")
+active = "q1"; fire("window.active", windows["q1"]); run_timers()
+active = "q2"; fire("window.active", windows["q2"]); run_timers()
+local before = px("q1")
+close("q2", "q4")                                    -- Hyprland focuses q4, off screen
+check(px("q1") == before and px("q4") + placed["q4"].w > 1000,
+      "during the close animation the view doesn't scroll to q4 (q1 " .. px("q1") .. ", q4 at " .. px("q4") .. ")")
+run_timers(true)                                      -- the close animation ends
+check(px("q4") >= 0 and px("q4") + placed["q4"].w <= 1000,
+      "afterwards it scrolls q4 on screen (" .. px("q4") .. ")")
+COLUMNS_HOLD_TEST = nil
+close("q4"); close("q3"); close("q1")
 
 print("open three windows -> three columns")
 open("a"); open("b"); open("c")
@@ -411,7 +432,7 @@ AREA.w, AREA.h = 1000, 500
 print("column frames for the overlay")
 local tmpdir = os.tmpname(); os.remove(tmpdir)
 local frame_file = tmpdir .. "-frames.json"
-COLUMNS_CFG = { frames = true, frame_padding = 8, frame_file = frame_file }
+COLUMNS_CFG = { frames = true, frame_padding = 8, frame_file = frame_file, close_hold = 1000 }
 provider, handlers, timers = nil, {}, {}
 dofile(LAYOUT)
 open("f1"); msg("lock"); open("f2"); msg("lock")   -- column 1: f1 + f2
@@ -461,7 +482,7 @@ close("f1")
 txt = read_frames()
 check(txt ~= nil and count(txt) == 0, "closing every window on the workspace leaves no frames")
 os.remove(frame_file)
-COLUMNS_CFG = { frames = false }
+COLUMNS_CFG = { frames = false, close_hold = 1000 }
 
 print("focus scrolls before Hyprland warps the cursor (no jumping to the other monitor)")
 open("m1"); open("m2"); open("m3")          -- three 500px columns, only two fit

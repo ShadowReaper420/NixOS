@@ -46,6 +46,9 @@ local cfg = {
   presets      = { 0.5, 0.667, 1.0 }, -- widths for colresize +conf / -conf
   follow_focus = true,               -- scroll to keep the focused column on screen
   scroll_on_hover = false,           -- also scroll when focus-follows-mouse moves to another column
+  close_hold = 0,                    -- ms to keep the view still after a window closes, so a
+                                     -- close animation plays out before the view scrolls
+                                     -- (Hyprland.nix sets it from the close shader's @duration)
   default_inner = "dwindle",
   dwindle_ratio = 0.5,
   center_size = 1.0,                 -- center layout: main window's share of the column
@@ -389,6 +392,7 @@ local function tagged_col(tags)
 end
 
 local applied = {}   -- stable id -> { focus, locked, col } tags currently set
+local closing = 0                      -- close animations in progress (see close_hold)
 local lowered = {}                     -- center main windows kept at the bottom, by id
 local last_ffm = false  -- was the latest focus change from focus-follows-mouse?
 
@@ -724,9 +728,13 @@ local function recalculate(ctx)
   -- Hovering into another column focuses it but leaves the view where it is;
   -- keyboard focus, clicks and new windows still scroll it on screen.
   local hovered = last_ffm and not pending_focus and st.fcol ~= nil and st.fcol ~= cur.id
+  -- While a window's close animation plays, scrolling the view would hand the
+  -- sliding neighbours a new goal mid-move, and HyprWindowShade then drops the
+  -- timing it gave them. Hold the view; catch up when the animation is over.
+  local held = closing > 0
   local changed = st.fcol ~= cur.id or st.fleft ~= left[fi] or st.fwidth ~= width[fi]
   if cfg.follow_focus then
-    if hovered and not cfg.scroll_on_hover then
+    if held or (hovered and not cfg.scroll_on_hover) then
       st.unscrolled = true             -- catch up at the next non-mouse focus
     elseif changed or (st.unscrolled and not last_ffm) then
       vx = into_view(vx, left[fi], width[fi], a.w)
@@ -1010,6 +1018,19 @@ for _, ev in ipairs({ "workspace.active", "workspace.special_active", "workspace
                      "window.update_state" }) do
   pcall(hl.on, ev, function() schedule_export() end)
 end
+
+hl.on("window.close", function(w)
+  if (cfg.close_hold or 0) <= 0 or not hl.timer then return end
+  if field(field(w, "workspace"), "tiled_layout") ~= "lua:columns" then return end
+  closing = closing + 1
+  hl.timer(function()
+    closing = math.max(0, closing - 1)
+    if closing == 0 then
+      last_ffm = false                 -- the catch-up scroll isn't a hover
+      pcall(hl.dispatch, hl.dsp.layout("refresh"))
+    end
+  end, { timeout = cfg.close_hold, type = "oneshot" })
+end)
 
 local refresh_pending = false
 hl.on("window.active", function(w, reason)
