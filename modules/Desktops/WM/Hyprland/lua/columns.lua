@@ -49,6 +49,7 @@ local cfg = {
   close_hold = 0,                    -- ms to keep the view still after a window closes, so a
                                      -- close animation plays out before the view scrolls
                                      -- (Hyprland.nix sets it from the close shader's @duration)
+  close_hold_plugin = "HyprWindowShade", -- ...and only while this plugin is loaded (nil: always)
   default_inner = "dwindle",
   dwindle_ratio = 0.5,
   master_ratio = 0.6,                -- master layout: the master window's share of the column
@@ -1068,8 +1069,20 @@ for _, ev in ipairs({ "workspace.active", "workspace.special_active", "workspace
   pcall(hl.on, ev, function() schedule_export() end)
 end
 
+-- Is the plugin that plays close animations loaded? (No way to ask: assume yes.)
+local function shader_plugin_loaded()
+  if not cfg.close_hold_plugin or not hl.get_loaded_plugins then return true end
+  local ok, plugins = pcall(hl.get_loaded_plugins)
+  if not ok or type(plugins) ~= "table" then return true end
+  for _, p in ipairs(plugins) do
+    if field(p, "name") == cfg.close_hold_plugin then return true end
+  end
+  return false
+end
+
 hl.on("window.close", function(w)
   if (cfg.close_hold or 0) <= 0 or not hl.timer then return end
+  if not shader_plugin_loaded() then return end   -- no animation to wait for
   if field(field(w, "workspace"), "tiled_layout") ~= "lua:columns" then return end
   local id = field(w, "stable_id")
   if id ~= nil and not field(w, "floating") then ghosts[id] = true end

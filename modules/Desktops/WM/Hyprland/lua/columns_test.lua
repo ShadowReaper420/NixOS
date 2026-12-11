@@ -37,6 +37,7 @@ hl = {
     table.insert(timers, { f = f, long = opts.timeout > 1 })
   end,
   get_active_window = function() return active and windows[active] or nil end,
+  get_loaded_plugins = function() return PLUGINS or { { name = "HyprWindowShade" } } end,
   get_monitors = function() return { MON } end,
   get_windows = function()
     local list = {}
@@ -173,8 +174,17 @@ check(placed["q6"].w == q6.w and placed["q6"].h == q6.h and placed["q6"].x == q6
 run_timers(true)
 check(placed["q6"].w * placed["q6"].h > q6.w * q6.h,
       "then q6 fills the column (" .. q6.w .. "x" .. q6.h .. " -> " .. placed["q6"].w .. "x" .. placed["q6"].h .. ")")
+-- without the shader plugin loaded there's nothing to wait for
+PLUGINS = {}
+open("q7")                                            -- q1 | q5 | q6 | q7
+active = "q6"; fire("window.active", windows["q6"]); run_timers()
+local q7x = px("q7")
+close("q6", "q7")
+check(px("q7") < q7x, "no shader plugin: the neighbour moves in straight away (" .. q7x .. " -> " .. px("q7") .. ")")
+check(#timers == 0, "and nothing is left waiting")
+PLUGINS = nil
 COLUMNS_HOLD_TEST = nil
-close("q6"); close("q5"); close("q1")
+close("q7"); close("q5"); close("q1")
 
 print("open three windows -> three columns")
 open("a"); open("b"); open("c")
