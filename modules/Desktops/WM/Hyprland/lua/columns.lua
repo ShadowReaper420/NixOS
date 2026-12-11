@@ -393,6 +393,7 @@ end
 
 local applied = {}   -- stable id -> { focus, locked, col } tags currently set
 local closing = 0                      -- close animations in progress (see close_hold)
+local ghosts = {}                      -- closed windows still animating: id -> true
 local lowered = {}                     -- center main windows kept at the bottom, by id
 local last_ffm = false  -- was the latest focus change from focus-follows-mouse?
 
@@ -464,6 +465,18 @@ local function build(ctx)
       table.insert(per[cid], { t = t, key = key })
     else
       fresh[#fresh + 1] = { t = t, ids = ids, tags = tags }
+    end
+  end
+
+  -- Closed windows whose close animation is still playing keep their place,
+  -- so the neighbours don't slide in underneath it (see close_hold).
+  for id in pairs(ghosts) do
+    local cid = win_col[id]
+    local c = cid and cols[cid]
+    if c and c.ws == wk and not alive[id] and index_of(c.wins, id) then
+      alive[id] = true
+      per[cid] = per[cid] or {}
+      table.insert(per[cid], { t = { index = -1, place = function() end }, key = id })
     end
   end
 
@@ -593,7 +606,7 @@ end
 local function schedule_tags(wk, focused_col)
   local m = {}
   for wid, cid in pairs(win_col) do
-    if cols[cid] and cols[cid].ws == wk then
+    if cols[cid] and cols[cid].ws == wk and not ghosts[wid] then
       local bg = cols[cid].bg
       m[wid] = { focus = (cid == focused_col), locked = (cid == locked[wk]),
                  bg = (bg ~= nil and bg[wid] == true), framed = cols[cid].framed == true, col = cid }
@@ -1022,9 +1035,13 @@ end
 hl.on("window.close", function(w)
   if (cfg.close_hold or 0) <= 0 or not hl.timer then return end
   if field(field(w, "workspace"), "tiled_layout") ~= "lua:columns" then return end
+  local id = field(w, "stable_id")
+  if id ~= nil and not field(w, "floating") then ghosts[id] = true end
   closing = closing + 1
   hl.timer(function()
+    if id ~= nil then ghosts[id] = nil end
     closing = math.max(0, closing - 1)
+    pcall(hl.dispatch, hl.dsp.layout("refresh"))  -- let the neighbours move in
     if closing == 0 then
       last_ffm = false                 -- the catch-up scroll isn't a hover
       pcall(hl.dispatch, hl.dsp.layout("refresh"))

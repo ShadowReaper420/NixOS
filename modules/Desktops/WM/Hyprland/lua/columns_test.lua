@@ -157,8 +157,24 @@ check(px("q1") == before and px("q4") + placed["q4"].w > 1000,
 run_timers(true)                                      -- the close animation ends
 check(px("q4") >= 0 and px("q4") + placed["q4"].w <= 1000,
       "afterwards it scrolls q4 on screen (" .. px("q4") .. ")")
+-- the closed window's space stays empty until its animation is over
+open("q5")                                            -- q1 | q3 | q4 | q5
+active = "q3"; fire("window.active", windows["q3"]); run_timers()
+local q4x = px("q4")
+close("q3", "q4")
+check(px("q4") == q4x, "q4 doesn't slide into q3's place during the close animation (" .. px("q4") .. ")")
+run_timers(true)
+check(px("q4") < q4x, "and moves in once it's over (" .. q4x .. " -> " .. px("q4") .. ")")
+msg("lock"); open("q6"); msg("unlock")                -- q4 and q6 share a column
+local q6 = { x = placed["q6"].x, w = placed["q6"].w, h = placed["q6"].h }
+close("q4", "q6")
+check(placed["q6"].w == q6.w and placed["q6"].h == q6.h and placed["q6"].x == q6.x,
+      "the same inside a column (q6 " .. placed["q6"].w .. "x" .. placed["q6"].h .. ")")
+run_timers(true)
+check(placed["q6"].w * placed["q6"].h > q6.w * q6.h,
+      "then q6 fills the column (" .. q6.w .. "x" .. q6.h .. " -> " .. placed["q6"].w .. "x" .. placed["q6"].h .. ")")
 COLUMNS_HOLD_TEST = nil
-close("q4"); close("q3"); close("q1")
+close("q6"); close("q5"); close("q1")
 
 print("open three windows -> three columns")
 open("a"); open("b"); open("c")
