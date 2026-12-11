@@ -3,7 +3,7 @@
   # Distrobox containers declared in Nix. Each one is created, kept in line
   # with its package list and exports, and removed when it's dropped from the
   # config, by the distrobox-sync user service (distrobox-sync.sh), which runs
-  # in the background after every rebuild and at login.
+  # in the background after every rebuild (and only then).
   #
   #   distroboxes.<name> = {
   #     distro   = "arch";            # arch | debian | fedora (package manager)
@@ -122,7 +122,7 @@
             ];
             TimeoutStartSec = "1h";   # first runs pull images and install everything
           };
-          Install.WantedBy = [ "default.target" ];
+          # No Install section: it only runs when a rebuild starts it (below).
         };
 
         # Sync after every rebuild, in the background so the rebuild doesn't wait
