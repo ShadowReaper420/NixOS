@@ -441,6 +441,10 @@
             (bind "SUPER + comma"      ''hl.dsp.layout("expel")'')
             (bind "SUPER + C"          ''hl.dsp.layout("lock")'')
             (bind "SUPER + SHIFT + C"  ''hl.dsp.layout("inner next")'')
+            # Set the focused column's inner layout directly
+            (bind "SUPER + ALT + D"    ''hl.dsp.layout("inner dwindle")'')
+            (bind "SUPER + ALT + C"    ''hl.dsp.layout("inner center")'')
+            (bind "SUPER + ALT + M"    ''hl.dsp.layout("inner master")'')
             (bind "SUPER + SHIFT + RETURN" ''hl.dsp.layout("master")'')  # master layout: focused window becomes the master
             (bind "SUPER + CTRL + left"  ''hl.dsp.layout("movewin l")'')
             (bind "SUPER + CTRL + right" ''hl.dsp.layout("movewin r")'')
