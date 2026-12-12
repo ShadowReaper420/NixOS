@@ -769,18 +769,24 @@ local function export_frames()
   local out = {}
   for _, m in ipairs(mons) do
     local mx, my = tonumber(field(m, "x")) or 0, tonumber(field(m, "y")) or 0
-    local ws = field(m, "active_workspace")
+    -- An open special workspace covers the regular one: show its frames
+    -- instead, with the overlay above windows ("top"). Its windows sit over
+    -- the regular workspace's, which would hide a "bottom" overlay. The frames
+    -- only run through the gaps, so they don't cover any window.
+    local special = field(m, "active_special_workspace")
+    local ws = special or field(m, "active_workspace")
     local id = ws and field(ws, "id")
     local rects = {}
     if id ~= nil and tiled_count(id) == 0 then frame_geo[tostring(id)] = nil end
-    if id ~= nil and field(m, "active_special_workspace") == nil then
+    if id ~= nil then
       for _, f in ipairs(frame_geo[tostring(id)] or {}) do
         rects[#rects + 1] = string.format('{"x":%s,"y":%s,"w":%s,"h":%s,"state":%s}',
           num(f.x - mx), num(f.y - my), num(f.w), num(f.h), json_str(f.state))
       end
     end
-    out[#out + 1] = string.format('{"name":%s,"x":%s,"y":%s,"frames":[%s]}',
-      json_str(field(m, "name") or ""), num(mx), num(my), table.concat(rects, ","))
+    out[#out + 1] = string.format('{"name":%s,"x":%s,"y":%s,"layer":%s,"frames":[%s]}',
+      json_str(field(m, "name") or ""), num(mx), num(my), json_str(special and "top" or "bottom"),
+      table.concat(rects, ","))
   end
   local tmp = cfg.frame_file .. ".tmp"
   local f = io.open(tmp, "w")

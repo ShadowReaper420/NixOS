@@ -8,7 +8,7 @@
 # changes.
 #
 # File format:
-#   {"monitors": [{"name": "DP-2", "x": 0, "y": 0,
+#   {"monitors": [{"name": "DP-2", "x": 0, "y": 0, "layer": "bottom" | "top",
 #                  "frames": [{"x": 4, "y": 4, "w": 1272, "h": 1432,
 #                              "state": "focus" | "locked" | "normal"}]}]}
 
@@ -45,6 +45,7 @@ class Frames:
         self.data = {"monitors": []}
         self.mtime = None
         self.windows = {}  # Gdk.Monitor -> Gtk.Window
+        self.layers = {}   # Gdk.Monitor -> the layer it's on now
 
         display = Gdk.Display.get_default()
         display.connect("monitor-added", lambda d, m: self.add_monitor(m))
@@ -76,9 +77,11 @@ class Frames:
         win.connect("realize", lambda w: w.input_shape_combine_region(cairo.Region()))
         win.show_all()
         self.windows[monitor] = win
+        self.layers[monitor] = "bottom"
 
     def remove_monitor(self, monitor):
         win = self.windows.pop(monitor, None)
+        self.layers.pop(monitor, None)
         if win is not None:
             win.destroy()
 
@@ -94,16 +97,29 @@ class Frames:
                     self.data = json.load(f)
             except (OSError, ValueError):
                 self.data = {"monitors": []}
-            for win in self.windows.values():
+            for monitor, win in self.windows.items():
+                self.apply_layer(monitor, win)
                 win.queue_draw()
         return True
 
-    def frames_for(self, monitor):
+    def monitor_data(self, monitor):
         geo = monitor.get_geometry()
         for m in self.data.get("monitors", []):
             if abs(m.get("x", 0) - geo.x) < 2 and abs(m.get("y", 0) - geo.y) < 2:
-                return m.get("frames", [])
-        return []
+                return m
+        return {}
+
+    def frames_for(self, monitor):
+        return self.monitor_data(monitor).get("frames", [])
+
+    # Below windows normally; above them while a special workspace is open,
+    # since its windows cover the regular workspace's (the layout says which).
+    def apply_layer(self, monitor, win):
+        layer = self.monitor_data(monitor).get("layer", "bottom")
+        if layer != self.layers.get(monitor):
+            GtkLayerShell.set_layer(win, GtkLayerShell.Layer.TOP if layer == "top"
+                                    else GtkLayerShell.Layer.BOTTOM)
+            self.layers[monitor] = layer
 
     def draw(self, widget, cr, monitor):
         cr.set_operator(cairo.OPERATOR_SOURCE)

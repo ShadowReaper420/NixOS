@@ -491,8 +491,17 @@ check((txt or ""):match('"state":"locked"') ~= nil, "locked column marked locked
 MON.active_special_workspace = { id = -99 }
 fire("workspace.special_active"); run_timers()
 txt = read_frames()
-check(txt and not txt:match('"state"'), "no frames while a special workspace is open")
+check(txt and not txt:match('"state"'), "an open special workspace hides the regular workspace's frames")
+check((txt or ""):match('"layer":"top"') ~= nil, "and moves the overlay above windows")
+-- when the open special workspace is one with framed columns, they're shown
+MON.active_special_workspace = WS
+fire("workspace.special_active"); run_timers()
+txt = read_frames()
+check((txt or ""):match('"state":"locked"') ~= nil and (txt or ""):match('"layer":"top"') ~= nil,
+      "a special workspace's columns are framed while it's open, above windows")
 MON.active_special_workspace = nil
+fire("workspace.special_active"); run_timers()
+check((read_frames() or ""):match('"layer":"bottom"') ~= nil, "closing it moves the overlay back below windows")
 MON.active_workspace = { id = 2 }
 fire("workspace.active"); run_timers()
 txt = read_frames()
